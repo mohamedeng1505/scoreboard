@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#070a0e">
+<title>لوحة النقاط</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: rgba(0,0,0,0); }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #070a0e; overflow: hidden; }
+  body {
+    font-family: "Samsung Sans", "Tahoma", "Arial", "Noto Naskh Arabic", sans-serif;
+    color: #eef4fa;
+    -webkit-user-select: none; -moz-user-select: none; user-select: none;
+  }
+  #app { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 1.4vh 3.2vw 1.6vh 3.2vw; }
+
+  #top { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; height: 7vh; min-height: 40px; }
+  #top .lbl { font-size: 3.6vw; color: #8b9bad; }
+  #steps { display: flex; }
+  .step {
+    height: 5vh; min-height: 36px; min-width: 14vw;
+    margin-right: 2vw; padding: 0 3vw;
+    font-family: inherit; font-size: 3.6vw; font-weight: 700; color: #9fb0c2;
+    background: #121a24; border: 0.25vh solid #1e2a37; border-radius: 1vh;
+    touch-action: manipulation;
+  }
+  .step.on { color: #070a0e; background: #eef4fa; border-color: #eef4fa; }
+
+  #cards { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; padding-top: 0.8vh; }
+
+  .card {
+    flex: 1 1 0; min-height: 0;
+    display: flex; flex-direction: column; justify-content: space-between;
+    margin-bottom: 1.1vh; padding: 1.1vh 3vw;
+    background: #0d141d;
+    border: 0.28vh solid #16202c;
+    border-radius: 1.4vh;
+    box-shadow: inset -0.9vh 0 0 0 currentColor;
+  }
+  .card.last { margin-bottom: 0; }
+  .c0 { color: #ffc845; }
+  .c1 { color: #4fd1c5; }
+  .c2 { color: #ff7d97; }
+  .c3 { color: #7f9cff; }
+
+  .head { display: flex; align-items: baseline; justify-content: space-between; }
+  .nm { font-size: 5.6vw; font-weight: 700; color: currentColor; line-height: 1.15; }
+  .sc { display: flex; align-items: baseline; }
+  .pts { font-size: 8.6vw; font-weight: 700; color: #ffffff; line-height: 1; }
+  .pct { font-size: 3.4vw; font-weight: 700; color: #8b9bad; margin-right: 1.6vw; }
+
+  .btns { display: flex; }
+  .btn {
+    flex: 1 1 0; min-width: 0; height: 9.2vh; min-height: 48px;
+    margin-left: 2.4vw;
+    font-family: inherit; font-size: 7.6vw; font-weight: 700; line-height: 1;
+    border: 0; border-radius: 1.2vh;
+    touch-action: manipulation;
+  }
+  .btn:last-child { margin-left: 0; }
+  .minus { color: #c8d4e0; background: #1a2430; }
+  .c0 .plus { background: #ffc845; color: #0a0f14; }
+  .c1 .plus { background: #4fd1c5; color: #0a0f14; }
+  .c2 .plus { background: #ff7d97; color: #0a0f14; }
+  .c3 .plus { background: #7f9cff; color: #0a0f14; }
+
+  #foot { flex: 0 0 auto; padding-top: 1vh; }
+  #reset {
+    width: 100%; height: 6.4vh; min-height: 40px;
+    font-family: inherit; font-size: 3.8vw; font-weight: 700;
+    color: #b9c6d4; background: #141c26;
+    border: 0.28vh solid #1e2a37; border-radius: 1.2vh;
+    touch-action: manipulation;
+  }
+  #reset.armed { color: #ffffff; background: #b7352c; border-color: #ffb4ae; }
+  #reset.done { color: #ffffff; background: #1c7a4c; border-color: #6fe0a8; }
+
+  /* Wide screens (laptop / desktop): keep the phone layout, capped in px so the
+     vw type does not balloon. Phones never reach this branch. */
+  @media (min-width: 620px) and (min-height: 600px) {
+    #app { max-width: 480px; margin: 0 auto; padding: 12px 16px 14px 16px; }
+    #top { height: 52px; min-height: 52px; }
+    #top .lbl { font-size: 14px; }
+    .step { height: 38px; min-height: 38px; min-width: 54px; font-size: 15px;
+            margin-right: 8px; padding: 0 12px; border-radius: 8px; border-width: 1px; }
+    #cards { padding-top: 6px; }
+    .card { padding: 10px 14px; margin-bottom: 9px; border-radius: 12px;
+            border-width: 1px; box-shadow: inset -8px 0 0 0 currentColor; }
+    .nm { font-size: 22px; }
+    .pts { font-size: 34px; }
+    .pct { font-size: 14px; margin-right: 8px; }
+    .btn { height: 8vh; min-height: 48px; max-height: 70px; font-size: 28px;
+           border-radius: 10px; margin-left: 10px; }
+    #foot { padding-top: 8px; }
+    #reset { height: 7vh; min-height: 42px; max-height: 56px; font-size: 15px;
+             border-radius: 10px; border-width: 1px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="top">
+    <div class="lbl">كل دوسة</div>
+    <div id="steps">
+      <button type="button" class="step on" data-step="1">1</button>
+      <button type="button" class="step" data-step="5">5</button>
+      <button type="button" class="step" data-step="10">10</button>
+    </div>
+  </div>
+
+  <div id="cards">
+
+    <div class="card c0" id="c0">
+      <div class="head">
+        <div class="nm">أدهم</div>
+        <div class="sc"><span class="pts" id="p0">0</span><span class="pct" id="q0">0%</span></div>
+      </div>
+      <div class="btns">
+        <button type="button" class="btn plus" data-i="0" data-d="1">+</button>
+        <button type="button" class="btn minus" data-i="0" data-d="-1">−</button>
+      </div>
+    </div>
+
+    <div class="card c1" id="c1">
+      <div class="head">
+        <div class="nm">عمر</div>
+        <div class="sc"><span class="pts" id="p1">0</span><span class="pct" id="q1">0%</span></div>
+      </div>
+      <div class="btns">
+        <button type="button" class="btn plus" data-i="1" data-d="1">+</button>
+        <button type="button" class="btn minus" data-i="1" data-d="-1">−</button>
+      </div>
+    </div>
+
+    <div class="card c2" id="c2">
+      <div class="head">
+        <div class="nm">يونس</div>
+        <div class="sc"><span class="pts" id="p2">0</span><span class="pct" id="q2">0%</span></div>
+      </div>
+      <div class="btns">
+        <button type="button" class="btn plus" data-i="2" data-d="1">+</button>
+        <button type="button" class="btn minus" data-i="2" data-d="-1">−</button>
+      </div>
+    </div>
+
+    <div class="card c3 last" id="c3">
+      <div class="head">
+        <div class="nm">موسى</div>
+        <div class="sc"><span class="pts" id="p3">0</span><span class="pct" id="q3">0%</span></div>
+      </div>
+      <div class="btns">
+        <button type="button" class="btn plus" data-i="3" data-d="1">+</button>
+        <button type="button" class="btn minus" data-i="3" data-d="-1">−</button>
+      </div>
+    </div>
+
+  </div>
+
+  <div id="foot">
+    <button type="button" id="reset">إعادة التصفير</button>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var NAMES = ['\u0623\u062f\u0647\u0645', '\u0639\u0645\u0631', '\u064a\u0648\u0646\u0633', '\u0645\u0648\u0633\u0649'];
+  var MAXPTS = 9999;
+
+  /* ==========================================================================
+     SYNC MODULE - the only code on this page that touches storage or any
+     transport. The UI below calls these four functions and nothing else.
+
+       Sync.init(onRemote)  call once at startup.
+                            onRemote(points) is called with [a,b,c,d] whenever
+                            the state changes somewhere else (another tab, or
+                            another device once a backend is plugged in).
+       Sync.load()          returns [a,b,c,d], or null when nothing is stored.
+       Sync.save(points)    persists the whole [a,b,c,d] array and tells the
+                            other tabs about it.
+       Sync.clear()         persists an all-zero [a,b,c,d] and tells the other
+                            tabs about it.
+
+     Stored shape - it must stay exactly this, the display page reads it:
+       localStorage['kids-scoreboard-v1'] =
+         '{"\u0623\u062f\u0647\u0645":0,"\u0639\u0645\u0631":0,"\u064a\u0648\u0646\u0633":0,"\u0645\u0648\u0633\u0649":0}'
+
+     TO SWAP IN A REALTIME BACKEND (e.g. Firebase), change only the bodies of
+     init/load/save/clear:
+       - init: subscribe to the document; in the snapshot callback call
+         onRemote([p0,p1,p2,p3]) built from the same four name keys.
+       - load: read the document once (or return null and let the snapshot
+         listener deliver the first value).
+       - save: write the same four name keys to the document.
+       - clear: write zeros to the same four name keys.
+     Everything outside this block stays untouched.
+     ========================================================================== */
+  var Sync = (function () {
+    var KEY = 'kids-scoreboard-v1';
+    var CHANNEL = 'kids-scoreboard-v1';
+    var ch = null;
+    var onRemote = null;
+
+    function encode(points) {
+      var o = {}, i;
+      for (i = 0; i < 4; i++) { o[NAMES[i]] = points[i]; }
+      return JSON.stringify(o);
+    }
+
+    function decode(raw) {
+      if (!raw) { return null; }
+      var p, out = [], i, v;
+      try { p = JSON.parse(raw); } catch (e) { return null; }
+      if (!p || typeof p !== 'object') { return null; }
+      for (i = 0; i < 4; i++) {
+        v = parseInt(p[NAMES[i]], 10);
+        if (isNaN(v) || v < 0) { v = 0; }
+        if (v > MAXPTS) { v = MAXPTS; }
+        out.push(v);
+      }
+      return out;
+    }
+
+    function fire(raw) {
+      var pts = decode(raw);
+      if (pts && onRemote) { onRemote(pts); }
+    }
+
+    function write(points) {
+      var raw = encode(points);
+      try { localStorage.setItem(KEY, raw); } catch (e) {}
+      if (ch) { try { ch.postMessage(raw); } catch (e) {} }
+    }
+
+    return {
+      init: function (cb) {
+        onRemote = cb;
+        if (window.addEventListener) {
+          window.addEventListener('storage', function (e) {
+            if (!e || e.key === null || e.key === KEY) { fire(e && e.newValue); }
+          }, false);
+        }
+        try {
+          if (typeof BroadcastChannel !== 'undefined') {
+            ch = new BroadcastChannel(CHANNEL);
+            ch.onmessage = function (m) { fire(m && m.data); };
+          }
+        } catch (e) { ch = null; }
+      },
+      load: function () {
+        var raw = null;
+        try { raw = localStorage.getItem(KEY); } catch (e) { raw = null; }
+        return decode(raw);
+      },
+      save: function (points) { write(points); },
+      clear: function () { write([0, 0, 0, 0]); }
+    };
+  })();
+
+  /* ---------------------------------------------------------------- UI ---- */
+
+  var points = [0, 0, 0, 0];
+  var step = 1;
+  var cards = [];
+  var stepBtns = [];
+  var resetEl = document.getElementById('reset');
+  var armed = false, armTimer = null, flashing = false, flashTimer = null;
+
+  (function () {
+    var i, btns, j;
+    for (i = 0; i < 4; i++) {
+      cards.push({
+        pts: document.getElementById('p' + i),
+        pct: document.getElementById('q' + i)
+      });
+    }
+    stepBtns = document.getElementsByClassName('step');
+    for (i = 0; i < stepBtns.length; i++) {
+      stepBtns[i].onclick = onStep;
+    }
+    btns = document.getElementsByClassName('btn');
+    for (j = 0; j < btns.length; j++) {
+      btns[j].onclick = onTap;
+    }
+    resetEl.onclick = onReset;
+  })();
+
+  function clamp(v) {
+    if (v < 0) { return 0; }
+    if (v > MAXPTS) { return MAXPTS; }
+    return v;
+  }
+
+  function pctOf(v) {
+    if (v < 0) { return 0; }
+    if (v > 100) { return 100; }
+    return v;
+  }
+
+  function render() {
+    var i;
+    for (i = 0; i < 4; i++) {
+      cards[i].pts.textContent = String(points[i]);
+      cards[i].pct.textContent = pctOf(points[i]) + '%';
+    }
+    resetEl.className = armed ? 'armed' : (flashing ? 'done' : '');
+    resetEl.textContent = armed
+      ? '\u0645\u062a\u0623\u0643\u062f\u061f \u0627\u0636\u063a\u0637 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649'
+      : (flashing
+          ? '\u062a\u0645 \u0627\u0644\u062a\u0635\u0641\u064a\u0631'
+          : '\u0625\u0639\u0627\u062f\u0629 \u0627\u0644\u062a\u0635\u0641\u064a\u0631');
+  }
+
+  function disarm() {
+    if (!armed) { return; }
+    armed = false;
+    if (armTimer) { clearTimeout(armTimer); armTimer = null; }
+    render();
+  }
+
+  function onStep() {
+    var s = parseInt(this.getAttribute('data-step'), 10) || 1;
+    var i;
+    step = s;
+    for (i = 0; i < stepBtns.length; i++) {
+      stepBtns[i].className =
+        'step' + (parseInt(stepBtns[i].getAttribute('data-step'), 10) === s ? ' on' : '');
+    }
+  }
+
+  function onTap() {
+    var i = parseInt(this.getAttribute('data-i'), 10);
+    var d = parseInt(this.getAttribute('data-d'), 10);
+    if (isNaN(i) || isNaN(d)) { return; }
+    disarm();
+    points[i] = clamp(points[i] + d * step);
+    Sync.save(points);
+    render();
+  }
+
+  function onReset() {
+    if (!armed) {
+      armed = true;
+      render();
+      if (armTimer) { clearTimeout(armTimer); }
+      armTimer = setTimeout(function () { armed = false; armTimer = null; render(); }, 5000);
+      return;
+    }
+    armed = false;
+    if (armTimer) { clearTimeout(armTimer); armTimer = null; }
+    points = [0, 0, 0, 0];
+    Sync.clear();
+    flashing = true;
+    render();
+    if (flashTimer) { clearTimeout(flashTimer); }
+    flashTimer = setTimeout(function () { flashing = false; flashTimer = null; render(); }, 1400);
+  }
+
+  function applyRemote(pts) {
+    var i, same = true;
+    for (i = 0; i < 4; i++) {
+      if (pts[i] !== points[i]) { same = false; break; }
+    }
+    if (same) { return; }
+    points = pts;
+    render();
+  }
+
+  var stored = Sync.load();
+  if (stored) { points = stored; }
+  render();
+  Sync.init(applyRemote);
+})();
+</script>
+</body>
+</html>
