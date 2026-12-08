@@ -40,6 +40,11 @@
   .row.s2 { color: #ff7d97; }
   .row.s3 { color: #7f9cff; }
 
+  /* a son on zero reads as finished: empty bar, a plain 0, row still legible */
+  .row.fin { background: #0b1119; }
+  .row.fin .track { background: #151d27; }
+  .row.fin .pts .u { color: #9fb0c2; }
+
   .nm {
     flex: 0 0 auto;
     width: 21vw;
@@ -138,26 +143,26 @@
     <div class="row s0" id="r0">
       <div class="nm">أدهم</div>
       <div class="track"><div class="fill"></div></div>
-      <div class="pct">0%</div>
-      <div class="pts"><span class="v">0</span><span class="u">نقطة</span></div>
+      <div class="pct">100%</div>
+      <div class="pts"><span class="v">100</span><span class="u">نقطة</span></div>
     </div>
     <div class="row s1" id="r1">
       <div class="nm">عمر</div>
       <div class="track"><div class="fill"></div></div>
-      <div class="pct">0%</div>
-      <div class="pts"><span class="v">0</span><span class="u">نقطة</span></div>
+      <div class="pct">100%</div>
+      <div class="pts"><span class="v">100</span><span class="u">نقطة</span></div>
     </div>
     <div class="row s2" id="r2">
       <div class="nm">يونس</div>
       <div class="track"><div class="fill"></div></div>
-      <div class="pct">0%</div>
-      <div class="pts"><span class="v">0</span><span class="u">نقطة</span></div>
+      <div class="pct">100%</div>
+      <div class="pts"><span class="v">100</span><span class="u">نقطة</span></div>
     </div>
     <div class="row s3" id="r3">
       <div class="nm">موسى</div>
       <div class="track"><div class="fill"></div></div>
-      <div class="pct">0%</div>
-      <div class="pts"><span class="v">0</span><span class="u">نقطة</span></div>
+      <div class="pct">100%</div>
+      <div class="pts"><span class="v">100</span><span class="u">نقطة</span></div>
     </div>
   </div>
   <div id="foot">
@@ -190,13 +195,13 @@ safe-buffer/index.js:
 <script>
 (function () {
   var NAMES = ['\u0623\u062f\u0647\u0645', '\u0639\u0645\u0631', '\u064a\u0648\u0646\u0633', '\u0645\u0648\u0633\u0649'];
-  var CACHE_KEY = 'kids-scoreboard-v1';
+  var CACHE_KEY = 'kids-scoreboard-v2';
 
   /* ---- broker link: no account, public MQTT over secure WebSocket ---- */
   var BROKER_URL = 'wss://broker.hivemq.com:8884/mqtt';
   var TOPIC = 'kids-scoreboard/wysvvxhievidwbjce6vv3ygkpp';
 
-  var scores = [0, 0, 0, 0];
+  var scores = [100, 100, 100, 100];
   var focusIdx = 0;
   var armed = false;
   var flashing = false;
@@ -204,6 +209,9 @@ safe-buffer/index.js:
   var flashTimer = null;
   var rows = [];
   var resetEl = document.getElementById('reset');
+  var rowsEl = document.getElementById('rows');
+  var FINISHED_LABEL = '\u062e\u0644\u0635';      /* خلص */
+  var POINT_LABEL = '\u0646\u0642\u0637\u0629';    /* نقطة */
   var connEl = document.getElementById('conn');
   var connTxt = connEl ? connEl.getElementsByClassName('txt')[0] : null;
 
@@ -213,14 +221,15 @@ safe-buffer/index.js:
       el: el,
       fill: el.getElementsByClassName('fill')[0],
       pct: el.getElementsByClassName('pct')[0],
-      pts: el.getElementsByClassName('v')[0]
+      pts: el.getElementsByClassName('v')[0],
+      unit: el.getElementsByClassName('u')[0]
     });
   }
 
   function clampScore(v) {
     v = parseInt(v, 10);
     if (isNaN(v) || v < 0) { return 0; }
-    if (v > 9999) { return 9999; }
+    if (v > 100) { return 100; }
     return v;
   }
 
@@ -257,15 +266,54 @@ safe-buffer/index.js:
     return v;
   }
 
+  /* the board sorts itself by value, highest first; a tie keeps the base order
+     أدهم، عمر، يونس، موسى. Only this screen sorts: the phone keeps its fixed
+     order so rows never move under a thumb. */
+  var order = [0, 1, 2, 3];
+  var firstLayout = true;
+
+  function sortedOrder() {
+    var idx = [0, 1, 2, 3];
+    idx.sort(function (a, b) {
+      return (scores[b] - scores[a]) || (a - b);
+    });
+    return idx;
+  }
+
+  /* move the row elements, then slide each one from where it was drawn */
+  function applyOrder(next) {
+    var i, same = true, tops = [], el, dy;
+    for (i = 0; i < 4; i++) { if (next[i] !== order[i]) { same = false; } }
+    if (same) { return; }
+    for (i = 0; i < 4; i++) { tops[i] = rows[i].el.getBoundingClientRect().top; }
+    for (i = 0; i < 4; i++) { rowsEl.appendChild(rows[next[i]].el); }
+    if (!firstLayout) {
+      for (i = 0; i < 4; i++) {
+        el = rows[next[i]].el;
+        dy = tops[next[i]] - el.getBoundingClientRect().top;
+        if (!dy || !el.animate) { continue; }
+        el.animate(
+          [{ transform: 'translateY(' + dy + 'px)' }, { transform: 'translateY(0px)' }],
+          { duration: 420, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)' }
+        );
+      }
+    }
+    order = next;
+  }
+
   function render() {
     for (var i = 0; i < 4; i++) {
       var r = rows[i];
       var p = pctOf(scores[i]);
+      var fin = scores[i] <= 0;
       r.fill.style.width = p + '%';
       r.pct.textContent = p + '%';
       r.pts.textContent = String(scores[i]);
-      r.el.className = 'row s' + i + (focusIdx === i ? ' focus' : '');
+      if (r.unit) { r.unit.textContent = fin ? FINISHED_LABEL : POINT_LABEL; }
+      r.el.className = 'row s' + i + (fin ? ' fin' : '') + (focusIdx === i ? ' focus' : '');
     }
+    applyOrder(sortedOrder());
+    firstLayout = false;
     var cls = 'reset';
     if (focusIdx === 4) { cls = 'focus'; }
     if (armed) { cls = 'armed'; }
@@ -285,13 +333,15 @@ safe-buffer/index.js:
   var seedTimer = null;
   var lastPub = '';
 
-  function encodeState() {
-    return JSON.stringify({ v: 1, s: scores.slice(0), f: MY_ID });
+  /* sd marks a seed: this screen's own starting values, sent because the topic
+     was empty. A phone that has already changed something ignores it. */
+  function encodeState(seed) {
+    return JSON.stringify({ v: 1, s: scores.slice(0), f: MY_ID, sd: seed ? 1 : 0 });
   }
 
-  function publish() {
+  function publish(seed) {
     if (!client || !linked) { return; }
-    var raw = encodeState();
+    var raw = encodeState(seed);
     if (raw === lastPub) { return; }
     lastPub = raw;
     try { client.publish(TOPIC, raw, { qos: 0, retain: true }); } catch (e) {}
@@ -335,7 +385,7 @@ safe-buffer/index.js:
       /* nothing retained on the topic yet: put this screen's state there */
       seedTimer = setTimeout(function () {
         seedTimer = null;
-        if (!gotState) { lastPub = ''; publish(); }
+        if (!gotState) { lastPub = ''; publish(true); }
       }, 2500);
     });
 
@@ -372,7 +422,7 @@ safe-buffer/index.js:
   function addPoint(i, delta) {
     var v = scores[i] + delta;
     if (v < 0) { v = 0; }
-    if (v > 9999) { v = 9999; }
+    if (v > 100) { v = 100; }
     scores[i] = v;
     cache();
     publish();
@@ -389,7 +439,7 @@ safe-buffer/index.js:
       }
       armed = false;
       if (armTimer) { clearTimeout(armTimer); armTimer = null; }
-      scores = [0, 0, 0, 0];
+      scores = [100, 100, 100, 100];
       cache();
       publish();
       flashing = true;
