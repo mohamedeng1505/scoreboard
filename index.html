@@ -43,7 +43,6 @@
   /* a son on zero reads as finished: empty bar, a plain 0, row still legible */
   .row.fin { background: #0b1119; }
   .row.fin .track { background: #151d27; }
-  .row.fin .pts .u { color: #9fb0c2; }
 
   .nm {
     flex: 0 0 auto;
@@ -70,28 +69,16 @@
     border-radius: 4vh;
     transition: width 0.22s linear;
   }
+  /* the percentage is the number now: it takes the room the points pill used
+     to hold, so the bar and the name keep their exact width */
   .pct {
     flex: 0 0 auto;
-    width: 8vw;
+    width: 17.1vw;
     text-align: center;
-    font-size: 2.7vw;
+    font-size: 3.6vw;
     font-weight: 700;
     color: #ffffff;
   }
-  .pts {
-    flex: 0 0 auto;
-    min-width: 8.8vw;
-    height: 6.2vh;
-    line-height: 6.2vh;
-    padding: 0 0.8vw;
-    text-align: center;
-    font-size: 2.5vw;
-    font-weight: 700;
-    color: #ffffff;
-    background: #1a2430;
-    border-radius: 1.2vh;
-  }
-  .pts .u { font-size: 1.4vw; color: #8ea0b4; font-weight: 400; margin-right: 0.5vw; }
 
   #foot { flex: 0 0 auto; height: 8.4vh; position: relative; display: flex; align-items: center; }
   .hint {
@@ -144,25 +131,21 @@
       <div class="nm">أدهم</div>
       <div class="track"><div class="fill"></div></div>
       <div class="pct">100%</div>
-      <div class="pts"><span class="v">100</span><span class="u">نقطة</span></div>
     </div>
     <div class="row s1" id="r1">
       <div class="nm">عمر</div>
       <div class="track"><div class="fill"></div></div>
       <div class="pct">100%</div>
-      <div class="pts"><span class="v">100</span><span class="u">نقطة</span></div>
     </div>
     <div class="row s2" id="r2">
       <div class="nm">يونس</div>
       <div class="track"><div class="fill"></div></div>
       <div class="pct">100%</div>
-      <div class="pts"><span class="v">100</span><span class="u">نقطة</span></div>
     </div>
     <div class="row s3" id="r3">
       <div class="nm">موسى</div>
       <div class="track"><div class="fill"></div></div>
       <div class="pct">100%</div>
-      <div class="pts"><span class="v">100</span><span class="u">نقطة</span></div>
     </div>
   </div>
   <div id="foot">
@@ -210,8 +193,6 @@ safe-buffer/index.js:
   var rows = [];
   var resetEl = document.getElementById('reset');
   var rowsEl = document.getElementById('rows');
-  var FINISHED_LABEL = '\u062e\u0644\u0635';      /* خلص */
-  var POINT_LABEL = '\u0646\u0642\u0637\u0629';    /* نقطة */
   var connEl = document.getElementById('conn');
   var connTxt = connEl ? connEl.getElementsByClassName('txt')[0] : null;
 
@@ -220,9 +201,7 @@ safe-buffer/index.js:
     rows.push({
       el: el,
       fill: el.getElementsByClassName('fill')[0],
-      pct: el.getElementsByClassName('pct')[0],
-      pts: el.getElementsByClassName('v')[0],
-      unit: el.getElementsByClassName('u')[0]
+      pct: el.getElementsByClassName('pct')[0]
     });
   }
 
@@ -233,7 +212,9 @@ safe-buffer/index.js:
     return v;
   }
 
-  /* last known scores on this screen, so a reboot while offline still shows them */
+  /* A local copy of what this screen last showed. Display only: it is never
+     read on open and never published, so an empty topic always starts clean
+     and an old cache cannot bring old numbers back. */
   function cache() {
     try {
       var o = {}, i;
@@ -242,7 +223,9 @@ safe-buffer/index.js:
     } catch (e) {}
   }
 
-  function restore() {
+  /* only for a screen whose link never came up: keeps numbers on the board
+     while the connection is temporarily lost */
+  function restoreCache() {
     try {
       var raw = localStorage.getItem(CACHE_KEY);
       if (!raw) { return; }
@@ -308,8 +291,6 @@ safe-buffer/index.js:
       var fin = scores[i] <= 0;
       r.fill.style.width = p + '%';
       r.pct.textContent = p + '%';
-      r.pts.textContent = String(scores[i]);
-      if (r.unit) { r.unit.textContent = fin ? FINISHED_LABEL : POINT_LABEL; }
       r.el.className = 'row s' + i + (fin ? ' fin' : '') + (focusIdx === i ? ' focus' : '');
     }
     applyOrder(sortedOrder());
@@ -330,21 +311,36 @@ safe-buffer/index.js:
   var client = null;
   var linked = false;
   var gotState = false;
+  var everLinked = false;
+  var published = false;   /* this screen has put its own state on the topic */
+  var pending = null;      /* a change made while the link was down */
   var seedTimer = null;
   var lastPub = '';
 
   /* sd marks a seed: this screen's own starting values, sent because the topic
      was empty. A phone that has already changed something ignores it. */
+  /* State payload version. Anything older is ignored: an old copy of this page
+     left open somewhere can only publish what it knows, and that must not be
+     able to poison the topic for this screen. */
+  var PROTO = 2;
+
   function encodeState(seed) {
-    return JSON.stringify({ v: 1, s: scores.slice(0), f: MY_ID, sd: seed ? 1 : 0 });
+    return JSON.stringify({ v: PROTO, s: scores.slice(0), f: MY_ID, sd: seed ? 1 : 0 });
   }
 
   function publish(seed) {
-    if (!client || !linked) { return; }
+    if (!client) { return; }
     var raw = encodeState(seed);
     if (raw === lastPub) { return; }
+    /* link down: hold the change and put it on the topic when it comes back,
+       so a reset made while the broker is unreachable still reaches the phone */
+    if (!linked) { pending = { seed: !!seed }; return; }
+    pending = null;
     lastPub = raw;
-    try { client.publish(TOPIC, raw, { qos: 0, retain: true }); } catch (e) {}
+    try {
+      client.publish(TOPIC, raw, { qos: 0, retain: true });
+      published = true;
+    } catch (e) {}
   }
 
   /* applies a state that came from the broker; never publishes back */
@@ -352,6 +348,7 @@ safe-buffer/index.js:
     var p;
     try { p = JSON.parse(raw); } catch (e) { return; }
     if (!p || !p.s || p.s.length !== 4) { return; }
+    if (p.v !== PROTO) { return; }
     if (p.f === MY_ID) { return; }
     var next = [], same = true, i;
     for (i = 0; i < 4; i++) {
@@ -379,13 +376,27 @@ safe-buffer/index.js:
 
     client.on('connect', function () {
       linked = true;
+      everLinked = true;
       setConn(true);
       try { client.subscribe(TOPIC, { qos: 0 }); } catch (e) {}
+      if (pending) {
+        var pd = pending;
+        pending = null;
+        lastPub = '';
+        publish(pd.seed);
+      }
       if (seedTimer) { clearTimeout(seedTimer); }
-      /* nothing retained on the topic yet: put this screen's state there */
+      /* nothing retained on the topic yet: the topic is starting clean, so
+         seed it with 100 for every son - never with what this screen happens
+         to be showing */
       seedTimer = setTimeout(function () {
         seedTimer = null;
-        if (!gotState) { lastPub = ''; publish(true); }
+        if (gotState || published) { return; }
+        scores = [100, 100, 100, 100];
+        cache();
+        render();
+        lastPub = '';
+        publish(true);
       }, 2500);
     });
 
@@ -429,25 +440,33 @@ safe-buffer/index.js:
     render();
   }
 
-  function pressOk() {
-    if (focusIdx === 4) {
-      if (!armed) {
-        armed = true;
-        render();
-        armTimer = setTimeout(disarm, 5000);
-        return;
-      }
-      armed = false;
-      if (armTimer) { clearTimeout(armTimer); armTimer = null; }
-      scores = [100, 100, 100, 100];
-      cache();
-      publish();
-      flashing = true;
+  /* one control, three ways in: the remote's OK, a click, a tap on the screen.
+     The first press arms, a second press inside the window resets. */
+  function armReset() {
+    if (!armed) {
+      armed = true;
       render();
-      if (flashTimer) { clearTimeout(flashTimer); }
-      flashTimer = setTimeout(function () { flashing = false; render(); }, 1400);
+      if (armTimer) { clearTimeout(armTimer); }
+      armTimer = setTimeout(disarm, 5000);
       return;
     }
+    resetAll();
+  }
+
+  function resetAll() {
+    armed = false;
+    if (armTimer) { clearTimeout(armTimer); armTimer = null; }
+    scores = [100, 100, 100, 100];
+    cache();
+    publish();
+    flashing = true;
+    render();
+    if (flashTimer) { clearTimeout(flashTimer); }
+    flashTimer = setTimeout(function () { flashing = false; render(); }, 1400);
+  }
+
+  function pressOk() {
+    if (focusIdx === 4) { armReset(); return; }
     addPoint(focusIdx, 1);
   }
 
@@ -478,7 +497,7 @@ safe-buffer/index.js:
       rows[idx].el.onclick = function () { disarm(); focusIdx = idx; render(); };
     })(j);
   }
-  resetEl.onclick = function () { disarm(); focusIdx = 4; render(); };
+  resetEl.onclick = function () { focusIdx = 4; armReset(); };
 
   if (document.addEventListener) {
     document.addEventListener('keydown', onKey, false);
@@ -486,10 +505,14 @@ safe-buffer/index.js:
     document.attachEvent('onkeydown', onKey);
   }
 
-  restore();
   render();
   setConn(false);
   link();
+  /* the link never came up: keep the numbers this screen last had on it,
+     instead of blanking the board */
+  setTimeout(function () {
+    if (!everLinked && !gotState) { restoreCache(); render(); }
+  }, 4000);
 })();
 </script>
 </body>

@@ -214,8 +214,10 @@ safe-buffer/index.js:
                            retained message straight after connecting).
        Sync.save(points)   publishes the whole [a,b,c,d] as retained state.
 
-     The payload is {"v":1,"s":[a,b,c,d]}. The display page publishes and
-     reads the same shape, so either device can change a score.
+     The payload is {"v":2,"s":[a,b,c,d]}. The display page publishes and
+     reads the same shape, so either device can change a score. Version 2 is
+     the current protocol: state published by an older copy of either page is
+     ignored, so a stale tab cannot put old numbers back on the board.
      ========================================================================== */
   var Sync = (function () {
     var MY_ID = 'sb-phone-' + Math.random().toString(16).slice(2, 12);
@@ -223,6 +225,7 @@ safe-buffer/index.js:
     var linked = false;
     var lastPub = '';
     var onState = null;
+    var pending = null;   /* last state saved while the link was down */
 
     function clamp(v) {
       if (v < 0) { return 0; }
@@ -230,8 +233,10 @@ safe-buffer/index.js:
       return v;
     }
 
+    var PROTO = 2;
+
     function encode(points) {
-      return JSON.stringify({ v: 1, s: points.slice(0), f: MY_ID });
+      return JSON.stringify({ v: PROTO, s: points.slice(0), f: MY_ID });
     }
 
     function decode(raw) {
@@ -239,6 +244,7 @@ safe-buffer/index.js:
       if (!raw) { return null; }
       try { p = JSON.parse(raw); } catch (e) { return null; }
       if (!p || !p.s || p.s.length !== 4) { return null; }
+      if (p.v !== PROTO) { return null; }
       if (p.f === MY_ID) { return null; }
       for (i = 0; i < 4; i++) {
         v = parseInt(p.s[i], 10);
@@ -250,7 +256,11 @@ safe-buffer/index.js:
     }
 
     function publish(points) {
-      if (!client || !linked) { return; }
+      if (!client) { return; }
+      /* saved for the moment the link comes back, so a reset tapped while the
+         broker is unreachable still reaches the board */
+      if (!linked) { pending = points.slice(0); return; }
+      pending = null;
       var raw = encode(points);
       if (raw === lastPub) { return; }
       lastPub = raw;
@@ -274,6 +284,12 @@ safe-buffer/index.js:
         linked = true;
         setConn(true);
         try { client.subscribe(TOPIC, { qos: 0 }); } catch (e) {}
+        if (pending) {
+          var p = pending;
+          pending = null;
+          lastPub = '';
+          publish(p);
+        }
       });
 
       client.on('message', function (t, payload) {
@@ -395,7 +411,8 @@ safe-buffer/index.js:
   }
 
   function onReset() {
-    if (!stateReady) { return; }
+    /* no stateReady gate here: arming is harmless, and the confirm press is
+       what publishes, so a reset works from the first moment the page opens */
     if (!armed) {
       armed = true;
       render();
