@@ -39,6 +39,19 @@
   .row.s1 { color: #4fd1c5; }
   .row.s2 { color: #ff7d97; }
   .row.s3 { color: #7f9cff; }
+  .row { position: relative; }
+  .row.gain { border-color: currentColor; background: #17222f; }
+  .gainfloat {
+    position: absolute; left: 1.8vw; top: 50%;
+    font-size: 3.4vw; font-weight: 700; color: currentColor;
+    pointer-events: none; white-space: nowrap;
+    animation: gainup 1.5s ease-out forwards;
+  }
+  @keyframes gainup {
+    0%   { opacity: 0; transform: translateY(-20%); }
+    18%  { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-150%); }
+  }
 
   /* a son on zero reads as finished: empty bar, a plain 0, row still legible */
   .row.fin { background: #0b1119; }
@@ -69,13 +82,13 @@
     border-radius: 4vh;
     transition: width 0.22s linear;
   }
-  /* the percentage is the number now: it takes the room the points pill used
-     to hold, so the bar and the name keep their exact width */
+  /* the number is the points earned: it takes the room the old pill used,
+     so the bar and the name keep their exact width */
   .pct {
     flex: 0 0 auto;
     width: 17.1vw;
     text-align: center;
-    font-size: 3.6vw;
+    font-size: 4.4vw;
     font-weight: 700;
     color: #ffffff;
   }
@@ -130,38 +143,45 @@
     <div class="row s0" id="r0">
       <div class="nm">أدهم</div>
       <div class="track"><div class="fill"></div></div>
-      <div class="pct">100%</div>
+      <div class="pct">0</div>
     </div>
     <div class="row s1" id="r1">
       <div class="nm">عمر</div>
       <div class="track"><div class="fill"></div></div>
-      <div class="pct">100%</div>
+      <div class="pct">0</div>
     </div>
     <div class="row s2" id="r2">
       <div class="nm">يونس</div>
       <div class="track"><div class="fill"></div></div>
-      <div class="pct">100%</div>
+      <div class="pct">0</div>
     </div>
     <div class="row s3" id="r3">
       <div class="nm">موسى</div>
       <div class="track"><div class="fill"></div></div>
-      <div class="pct">100%</div>
+      <div class="pct">0</div>
     </div>
   </div>
   <div id="foot">
-    <div class="hint">الريموت: أعلى وأسفل للتنقل بين الأولاد &nbsp;|&nbsp; يمين أو OK يضيف نقطة &nbsp;|&nbsp; يسار يخصم نقطة &nbsp;|&nbsp; زر التصفير في أسفل الشاشة</div>
+    <div class="hint">كل لعبة تخلصها = ١٠ نقاط &nbsp;|&nbsp; الريموت: أعلى وأسفل للتنقل &nbsp;|&nbsp; يمين أو OK يضيف ١٠ &nbsp;|&nbsp; يسار يخصم ١٠ &nbsp;|&nbsp; التصفير في أسفل الشاشة</div>
     <div id="reset">إعادة التصفير</div>
   </div>
 </div>
 <script>
 (function () {
   var NAMES = ['\u0623\u062f\u0647\u0645', '\u0639\u0645\u0631', '\u064a\u0648\u0646\u0633', '\u0645\u0648\u0633\u0649'];
-  var CACHE_KEY = 'kids-scoreboard-v2';
+  var CACHE_KEY = 'kids-scoreboard-v3';
 
   /* ---- board link: his own Firebase Realtime Database, plain https ---- */
-  var DB_URL = 'https://kids-scoreboard-5a8b3-default-rtdb.firebaseio.com/board.json';
+  /* ?db=board  points this screen at another path; used only for testing */
+  var dbRaw = (function () {
+    var m = new RegExp('[?&]db=([^&]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1]) : null;
+  })();
+  var DB_PATH = (dbRaw && /^[A-Za-z0-9_-]{1,40}$/.test(dbRaw)) ? dbRaw : 'board';
+  var DB_URL = 'https://kids-scoreboard-5a8b3-default-rtdb.firebaseio.com/' + DB_PATH + '.json';
 
-  var scores = [100, 100, 100, 100];
+  var scores = [0, 0, 0, 0];
+  var STEP = 10;           /* one finished game */
   var focusIdx = 0;
   var armed = false;
   var flashing = false;
@@ -261,13 +281,28 @@
     order = next;
   }
 
+  /* a score that went up says so out loud, so a boy watching the TV sees his
+     own win land even if he is not the one nearest the screen */
+  function flashGain(i, delta) {
+    var row = rows[i].el;
+    row.classList.add('gain');
+    var f = document.createElement('div');
+    f.className = 'gainfloat';
+    f.textContent = '+' + delta;
+    row.appendChild(f);
+    setTimeout(function () {
+      row.classList.remove('gain');
+      if (f.parentNode) { f.parentNode.removeChild(f); }
+    }, 1500);
+  }
+
   function render() {
     for (var i = 0; i < 4; i++) {
       var r = rows[i];
       var p = pctOf(scores[i]);
       var fin = scores[i] <= 0;
       r.fill.style.width = p + '%';
-      r.pct.textContent = p + '%';
+      r.pct.textContent = String(scores[i]);
       r.el.className = 'row s' + i + (fin ? ' fin' : '') + (focusIdx === i ? ' focus' : '');
     }
     applyOrder(sortedOrder());
@@ -295,7 +330,7 @@
   /* State payload version. Anything older is ignored: an old copy of this
      page left open somewhere can only publish what it knows, and that must
      not be able to poison the board. */
-  var PROTO = 3;
+  var PROTO = 4;
 
   var hasFetch = typeof fetch === 'function';
   var hasES = typeof EventSource === 'function';
@@ -401,15 +436,17 @@
        write no longer describes it: the next change must go out even if the
        numbers happen to match what was sent last time */
     lastPub = '';
-    var next = [], same = true, i;
+    var next = [], up = [0, 0, 0, 0], same = true, i;
     for (i = 0; i < 4; i++) {
       next.push(clampScore(p.s[i]));
+      up[i] = next[i] - scores[i];
       if (next[i] !== scores[i]) { same = false; }
     }
     if (same) { return; }
     scores = next;
     cache();
     render();
+    for (i = 0; i < 4; i++) { if (up[i] > 0) { flashGain(i, up[i]); } }
   }
 
   /* the board is empty: start every son at 100 - never at whatever this
@@ -417,7 +454,7 @@
   function seedEmpty() {
     if (seeded || seenData || published || pending || writing) { return; }
     seeded = true;
-    scores = [100, 100, 100, 100];
+    scores = [0, 0, 0, 0];
     cache();
     render();
     publish(true);
@@ -451,7 +488,11 @@
     if (!esLive) { esLive = true; stopPoll(); }
     pill();
     if (!msg) { return; }                       /* keep-alive and friends */
-    if (msg.path !== '/' && msg.path !== '') { return; }
+    /* A phone writes one slot with a PATCH, which arrives as a patch event
+       carrying only the piece it touched. Anything that is not a whole board
+       means "go and read the board again". */
+    if (msg.path !== '/' && msg.path !== '') { refreshSoon(); flush(); return; }
+    if (!isWholeBoard(msg.data)) { refreshSoon(); flush(); return; }
     onValue(msg.data);
     flush();
   }
@@ -513,6 +554,32 @@
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   }
 
+  function isWholeBoard(d) {
+    return !!d && typeof d === 'object' && d.v === PROTO && d.s && d.s.length === 4;
+  }
+
+  /* A phone only ever writes its own slot, so this stream usually names a
+     partial path. Pull the whole board once, a moment later, instead of
+     waiting for the next whole-state write. */
+  var refreshTimer = null;
+  var refreshBusy = false;
+
+  function refreshSoon() {
+    if (refreshTimer) { return; }
+    refreshTimer = setTimeout(function () {
+      refreshTimer = null;
+      if (refreshBusy) { refreshSoon(); return; }
+      refreshBusy = true;
+      req('GET', DB_URL + '?t=' + Date.now(), null, function (ok, text) {
+        refreshBusy = false;
+        if (!ok) { return; }
+        var v;
+        try { v = JSON.parse(text); } catch (e) { return; }
+        onValue(v);
+      });
+    }, 130);
+  }
+
   function pollOnce() {
     if (pollBusy) { return; }
     pollBusy = true;
@@ -569,7 +636,7 @@
   function resetAll() {
     armed = false;
     if (armTimer) { clearTimeout(armTimer); armTimer = null; }
-    scores = [100, 100, 100, 100];
+    scores = [0, 0, 0, 0];
     cache();
     publish();
     flashing = true;
@@ -580,7 +647,7 @@
 
   function pressOk() {
     if (focusIdx === 4) { armReset(); return; }
-    addPoint(focusIdx, 1);
+    addPoint(focusIdx, STEP);
   }
 
   function onKey(e) {
@@ -594,8 +661,8 @@
     }
     if (k === 38 || key === 'ArrowUp') { move(-1); }
     else if (k === 40 || key === 'ArrowDown') { move(1); }
-    else if (k === 39 || key === 'ArrowRight') { if (focusIdx < 4) { addPoint(focusIdx, 1); } }
-    else if (k === 37 || key === 'ArrowLeft') { if (focusIdx < 4) { addPoint(focusIdx, -1); } }
+    else if (k === 39 || key === 'ArrowRight') { if (focusIdx < 4) { addPoint(focusIdx, STEP); } }
+    else if (k === 37 || key === 'ArrowLeft') { if (focusIdx < 4) { addPoint(focusIdx, -STEP); } }
     else if (k === 13 || k === 32 || key === 'Enter' || key === ' ') { pressOk(); }
     else if (k === 27 || key === 'Escape') { disarm(); }
     else { handled = false; }

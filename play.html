@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070a0e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>ألعاب</title>
+<style>
+  :root{
+    --bg:#070a0e; --panel:#0d141d; --line:#16202c; --ink:#eef4fa; --dim:#8b9bad;
+    --accent:#ffc845;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:rgba(0,0,0,0)}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+    font-family:"Samsung Sans","Tahoma","Arial","Noto Naskh Arabic",sans-serif;
+    -webkit-user-select:none;-moz-user-select:none;user-select:none;
+    overscroll-behavior:none;touch-action:manipulation}
+  #app{position:fixed;inset:0;display:flex;flex-direction:column;
+    padding:calc(6px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom)) 10px}
+
+  /* ---------- hud ---------- */
+  #hud{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:0 2px 8px 2px}
+  #who{display:flex;flex-direction:column;min-width:0;flex:0 0 auto}
+  #kname{font-size:21px;font-weight:700;color:var(--accent);line-height:1.15;white-space:nowrap}
+  #kstep{font-size:12px;color:var(--dim);line-height:1.5;white-space:nowrap}
+  #timewrap{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
+  #tnum{font-size:23px;font-weight:700;color:#fff;line-height:1;font-variant-numeric:tabular-nums}
+  #tbar{width:100%;max-width:180px;height:9px;background:#1d2733;border-radius:9px;overflow:hidden}
+  #tfill{display:block;height:100%;width:100%;background:var(--accent);border-radius:9px}
+  #tbar.low #tfill{background:#ff7d97}
+  #sc{flex:0 0 auto;display:flex;align-items:baseline;gap:5px}
+  #snum{font-size:31px;font-weight:700;color:#fff;line-height:1;font-variant-numeric:tabular-nums}
+  #sc .sl{font-size:12px;color:var(--dim)}
+
+  /* ---------- stage ---------- */
+  #stage{position:relative;flex:1 1 auto;min-height:0;border-radius:16px;
+    background:#0b1119;border:1px solid var(--line);overflow:hidden}
+  .fill{position:absolute;inset:0;overflow:hidden}
+  .cv{position:absolute;inset:0;display:block;touch-action:none}
+  .note{position:absolute;top:8px;right:0;left:0;text-align:center;font-size:15px;
+    color:var(--dim);pointer-events:none;z-index:5}
+
+  /* ---------- overlay ---------- */
+  #ov{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
+    gap:8px;padding:18px;text-align:center;background:rgba(7,10,14,.86);z-index:40}
+  #ov.show{display:flex}
+  #ovbig{font-size:32px;font-weight:700;color:var(--accent);line-height:1.2}
+  #ovsub{font-size:16px;color:#c8d4e0;line-height:1.5}
+  #ovbtn{display:none;margin-top:16px;font-family:inherit;font-size:20px;font-weight:700;
+    padding:16px 30px;border:0;border-radius:14px;background:var(--accent);color:#0a0f14;
+    touch-action:manipulation}
+  #ovbtn.show{display:block}
+
+  /* ---------- shared game bits ---------- */
+  .btnbig{font-family:inherit;border:0;border-radius:14px;color:#0a0f14;font-weight:700;
+    background:var(--accent);touch-action:manipulation;display:flex;align-items:center;
+    justify-content:center;line-height:1}
+  .shake{animation:shk .34s ease}
+  @keyframes shk{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}
+    45%{transform:translateX(7px)}70%{transform:translateX(-4px)}}
+
+  /* memory */
+  .mem{position:absolute;inset:10px;display:grid;grid-template-columns:repeat(3,1fr);
+    grid-auto-rows:min-content;align-content:center;gap:9px}
+  .mcard{position:relative;aspect-ratio:1;font-family:inherit;border:2px solid #1e2a37;border-radius:14px;
+    background:#121a24;color:transparent;font-size:34px;touch-action:manipulation;padding:0;
+    display:flex;align-items:center;justify-content:center;transition:background .12s linear}
+  .mcard .face{display:none}
+  .mcard .bk{display:block;color:#33404e;font-size:26px;font-weight:700}
+  .mcard.open,.mcard.done{background:#1b2735;border-color:var(--accent)}
+  .mcard.open .face,.mcard.done .face{display:flex}
+  .mcard .face{align-items:center;justify-content:center;width:100%;height:100%}
+  .mcard .face svg{width:62%;height:62%}
+  .mcard.open .bk,.mcard.done .bk{display:none}
+  .mcard.done{opacity:.55}
+
+  /* counting */
+  .cnt{position:absolute;inset:10px;display:flex;flex-direction:column;gap:10px}
+  .items{flex:1 1 auto;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;
+    gap:8px 10px;font-size:40px;line-height:1.1}
+  .items span{display:block}
+  .items span svg{width:34px;height:34px;display:block}
+  .opts{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+  .obtn{font-family:inherit;font-size:34px;font-weight:700;height:74px;border:0;border-radius:14px;
+    background:#1b2735;color:#fff;touch-action:manipulation}
+  .obtn:active{background:var(--accent);color:#0a0f14}
+
+  /* shape match */
+  .mch{position:absolute;inset:10px;display:flex;flex-direction:column;gap:10px;align-items:center}
+  .mch .target{flex:0 0 32%;display:flex;align-items:center;justify-content:center;width:100%}
+  .mch .target svg{height:100%;width:auto;max-width:60%}
+  .mch .grid{flex:1 1 auto;display:grid;grid-template-columns:repeat(2,1fr);gap:9px;width:100%}
+  .mch .grid button{background:#1b2735;border:0;border-radius:14px;display:flex;align-items:center;
+    justify-content:center;touch-action:manipulation;padding:8px}
+  .mch .grid button svg{height:100%;width:auto;max-width:80%}
+
+  /* simon */
+  .sim{position:absolute;inset:10px;display:flex;gap:10px}
+  .sim button{flex:1 1 0;border:0;border-radius:16px;opacity:.42;touch-action:manipulation;
+    transition:opacity .1s linear,transform .1s linear}
+  .sim button.lit{opacity:1;transform:scale(.97)}
+
+  /* maths */
+  .mth{position:absolute;inset:10px;display:flex;flex-direction:column;gap:10px;align-items:center}
+  .eq{flex:0 0 auto;display:flex;align-items:center;gap:10px;font-size:44px;font-weight:700;color:#fff}
+  .dots{flex:1 1 auto;display:flex;gap:22px;align-items:center;justify-content:center}
+  .dotgroup{display:flex;flex-wrap:wrap;gap:5px;max-width:42%;justify-content:center}
+  .dotgroup i{display:block;width:16px;height:16px;border-radius:50%;background:var(--accent);opacity:.75}
+  .mth .opts{width:100%}
+
+  /* ordering */
+  .ord{position:absolute;inset:10px;display:flex;align-items:center;justify-content:space-around;gap:6px}
+  .ord button{background:none;border:0;padding:0;display:flex;align-items:center;justify-content:center;
+    touch-action:manipulation}
+  .ord i{display:block;border-radius:50%;background:#2b3a4d;border:3px solid #3b4d63;
+    transition:background .12s linear,border-color .12s linear}
+  .ord button.ok i{background:var(--accent);border-color:#fff}
+
+  /* odd one out */
+  .odd{position:absolute;inset:10px;display:grid;grid-template-columns:repeat(3,1fr);
+    grid-template-rows:repeat(2,1fr);gap:9px}
+  .odd button{background:#121a24;border:2px solid #1e2a37;border-radius:14px;
+    touch-action:manipulation;padding:0;display:flex;align-items:center;justify-content:center}
+  .odd button svg{width:58%;height:58%}
+  .odd button:active{border-color:var(--accent)}
+
+  /* puzzle */
+  .pz{position:absolute;inset:0}
+  .pz canvas{position:absolute;touch-action:manipulation}
+  .winflash{position:absolute;inset:0;background:var(--accent);opacity:0;pointer-events:none;
+    animation:wf .5s ease}
+  @keyframes wf{0%{opacity:.35}100%{opacity:0}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div id="who"><span id="kname">—</span><span id="kstep">—</span></div>
+    <div id="timewrap"><div id="tnum">٤٥</div><div id="tbar"><i id="tfill"></i></div></div>
+    <div id="sc"><span id="snum">٠</span><span class="sl">نقطة</span></div>
+  </div>
+  <div id="stage">
+    <div id="ov"><div id="ovbig"></div><div id="ovsub"></div><button type="button" id="ovbtn"></button></div>
+  </div>
+</div>
+<script>
+(function () {
+'use strict';
+
+/* ============================================================
+   four kids, one board
+   ?k=0..3  (or ?k=adham|omar|younes|mousa)  picks the child
+   ?db=board  optional database path, used only for testing
+   ?sec=45    optional seconds per game, default 45
+   ============================================================ */
+
+var KIDS = [
+  { key: 'adham',  name: 'أدهم',  color: '#ffc845' },
+  { key: 'omar',   name: 'عمر',   color: '#4fd1c5' },
+  { key: 'younes', name: 'يونس',  color: '#ff7d97' },
+  { key: 'mousa',  name: 'موسى',  color: '#7f9cff' }
+];
+
+var DB_ROOT = 'https://kids-scoreboard-5a8b3-default-rtdb.firebaseio.com/';
+var PROTO = 4;                 /* state written by older pages is ignored */
+var GAME_SECONDS = 45;
+var POINTS = 10;
+var MAX_PTS = 100;
+
+/* ---------- query ---------- */
+function qs(name) {
+  var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
+  return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : null;
+}
+var kRaw = qs('k');
+var KID = -1;
+if (kRaw !== null) {
+  var n = parseInt(kRaw, 10);
+  if (!isNaN(n) && n >= 0 && n < 4) { KID = n; }
+  else {
+    for (var z = 0; z < 4; z++) { if (KIDS[z].key === kRaw) { KID = z; } }
+  }
+}
+var dbRaw = qs('db');
+var DB_PATH = (dbRaw && /^[A-Za-z0-9_-]{1,40}$/.test(dbRaw)) ? dbRaw : 'board';
+var startRaw = parseInt(qs('g'), 10);
+var START_GAME = 0;
+var secRaw = parseInt(qs('sec'), 10);
+if (!isNaN(secRaw) && secRaw >= 3 && secRaw <= 600) { GAME_SECONDS = secRaw; }
+
+/* ?g= jumps straight to a game. Only on a scratch database, never on the
+   real board, so a child cannot skip games by editing the address. */
+if (DB_PATH !== 'board' && !isNaN(startRaw) && startRaw >= 1 && startRaw <= 10) {
+  START_GAME = startRaw - 1;
+}
+var URL_STATE = DB_ROOT + DB_PATH + '.json';
+var URL_SLOT = DB_ROOT + DB_PATH + '/s/' + KID + '.json';
+var MY_ID = 'sb-kid' + KID + '-' + Math.random().toString(16).slice(2, 10);
+
+/* ---------- helpers ---------- */
+function el(tag, cls, txt) {
+  var e = document.createElement(tag);
+  if (cls) { e.className = cls; }
+  if (txt !== undefined && txt !== null) { e.textContent = txt; }
+  return e;
+}
+function ar(n) { return String(n).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[+d]; }); }
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function ri(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); }
+function shuffle(a) {
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+function clampPts(v) {
+  v = parseInt(v, 10);
+  if (isNaN(v) || v < 0) { return 0; }
+  if (v > MAX_PTS) { return MAX_PTS; }
+  return v;
+}
+function shake(node) {
+  node.classList.remove('shake');
+  void node.offsetWidth;
+  node.classList.add('shake');
+}
+
+/* ---------- transport: one request, fetch or XHR ---------- */
+function req(method, url, body, cb) {
+  var done = false;
+  function fin(ok, txt) { if (!done) { done = true; cb(ok, txt); } }
+  if (typeof fetch === 'function') {
+    var opt = { method: method, cache: 'no-store' };
+    if (body !== null) { opt.headers = { 'Content-Type': 'application/json' }; opt.body = body; }
+    try {
+      fetch(url, opt).then(function (r) {
+        if (!r || !r.ok) { fin(false, null); return; }
+        r.text().then(function (t) { fin(true, t); }, function () { fin(false, null); });
+      }, function () { fin(false, null); });
+    } catch (e) { fin(false, null); }
+    return;
+  }
+  var x = new XMLHttpRequest();
+  x.onreadystatechange = function () {
+    if (x.readyState !== 4) { return; }
+    if (x.status < 200 || x.status >= 300) { fin(false, null); return; }
+    fin(true, x.responseText);
+  };
+  x.onerror = function () { fin(false, null); };
+  try {
+    x.open(method, url, true);
+    if (body !== null) { x.setRequestHeader('Content-Type', 'application/json'); }
+    x.send(body === null ? null : body);
+  } catch (e2) { fin(false, null); }
+}
+
+/* ============================================================
+   board sync
+   The child only ever writes its own slot: PUT <db>/s/<k>.json with
+   one number. That keeps four phones playing at once from wiping each
+   other's points, which a whole-state PUT would do. The TV reads the
+   whole state and re-reads it when a partial change lands.
+   ============================================================ */
+var sync = {
+  ready: false,      /* the board has told us what it holds */
+  seeded: false,     /* this page filled an empty board */
+  myPts: 0,          /* what the board says this child has */
+  queued: 0,         /* wins not yet written */
+  busy: false,
+  tries: 0
+};
+
+function loadBoard() {
+  req('GET', URL_STATE + '?t=' + Date.now(), null, function (ok, txt) {
+    var st = null;
+    if (ok) { try { st = JSON.parse(txt); } catch (e) { st = null; } }
+    if (st && st.v === PROTO && st.s && st.s.length === 4) {
+      sync.ready = true;
+      if (!sync.queued) { sync.myPts = clampPts(st.s[KID]); }
+      paintScore();
+      if (sync.queued) { flushWrites(); }
+      return;
+    }
+    if (!ok) {
+      sync.tries++;
+      if (sync.tries < 20) { setTimeout(loadBoard, 1500); }
+      return;
+    }
+    if (sync.seeded) { return; }
+    /* empty board, or a board left by the old version: start everyone at zero */
+    sync.seeded = true;
+    var seed = { v: PROTO, s: [0, 0, 0, 0], f: MY_ID, sd: 1 };
+    req('PUT', URL_STATE, JSON.stringify(seed), function (ok2) {
+      if (!ok2) { sync.seeded = false; setTimeout(loadBoard, 1200); return; }
+      sync.ready = true;
+      paintScore();
+      if (sync.queued) { flushWrites(); }
+    });
+  });
+}
+
+function award() {
+  sync.queued++;
+  sync.myPts = clampPts(sync.myPts + POINTS);   /* optimistic, confirmed below */
+  paintScore();
+  flashScore();
+  flushWrites();
+}
+
+function flushWrites() {
+  if (!sync.ready || sync.busy || !sync.queued) { return; }
+  sync.busy = true;
+  req('GET', URL_SLOT + '?t=' + Date.now(), null, function (ok, txt) {
+    if (!ok) {
+      sync.busy = false;
+      setTimeout(flushWrites, 1200);
+      return;
+    }
+    var cur = 0;
+    try {
+      var v = JSON.parse(txt);
+      if (typeof v === 'number') { cur = clampPts(v); }
+    } catch (e) { cur = 0; }
+    var nv = clampPts(cur + POINTS * sync.queued);
+    /* one PATCH: this child's own slot, plus the mark of who wrote last, so
+       the television knows the board moved and nobody else's slot is touched */
+    var body = {};
+    body['s/' + KID] = nv;
+    body.f = MY_ID;
+    req('PATCH', URL_STATE, JSON.stringify(body), function (ok2) {
+      sync.busy = false;
+      if (ok2) {
+        sync.queued = 0;
+        sync.myPts = nv;
+        paintScore();
+      } else {
+        setTimeout(flushWrites, 1200);
+      }
+    });
+  });
+}
+
+/* keep this phone's number honest if the board is reset from the TV */
+function softSync() {
+  if (!sync.ready || sync.busy || sync.queued) { return; }
+  req('GET', URL_SLOT + '?t=' + Date.now(), null, function (ok, txt) {
+    if (!ok) { return; }
+    var cur = 0;
+    try {
+      var v = JSON.parse(txt);
+      if (typeof v === 'number') { cur = clampPts(v); }
+    } catch (e) { cur = 0; }
+    if (cur !== sync.myPts) { sync.myPts = cur; paintScore(); }
+  });
+}
+
+/* ============================================================
+   hud
+   ============================================================ */
+var stageEl = document.getElementById('stage');
+var nameEl = document.getElementById('kname');
+var stepEl = document.getElementById('kstep');
+var tnumEl = document.getElementById('tnum');
+var tbarEl = document.getElementById('tbar');
+var tfillEl = document.getElementById('tfill');
+var snumEl = document.getElementById('snum');
+var ovEl = document.getElementById('ov');
+var ovBig = document.getElementById('ovbig');
+var ovSub = document.getElementById('ovsub');
+var ovBtn = document.getElementById('ovbtn');
+
+function paintScore() { snumEl.textContent = ar(sync.myPts); }
+function flashScore() {
+  snumEl.style.color = KIDS[KID].color;
+  setTimeout(function () { snumEl.style.color = '#fff'; }, 700);
+}
+function paintTimer() {
+  var f = T.limit > 0 ? Math.max(0, T.left) / T.limit : 0;
+  tfillEl.style.width = (f * 100) + '%';
+  tnumEl.textContent = ar(Math.ceil(Math.max(0, T.left) / 1000));
+  if (f < 0.25) { tbarEl.classList.add('low'); } else { tbarEl.classList.remove('low'); }
+}
+function paintStep() {
+  stepEl.textContent = cur < 0 || cur >= GAMES.length
+    ? 'خلصت الألعاب'
+    : 'لعبة ' + ar(cur + 1) + ' من ' + ar(GAMES.length);
+}
+
+/* ============================================================
+   overlay + timer + run loop
+   ============================================================ */
+var ovTimer = null;
+function overlay(big, sub, ms, cb) {
+  ovBig.textContent = big || '';
+  ovSub.textContent = sub || '';
+  ovBtn.classList.remove('show');
+  ovBtn.onclick = null;
+  ovEl.classList.add('show');
+  if (ovTimer) { clearTimeout(ovTimer); ovTimer = null; }
+  if (ms) {
+    ovTimer = setTimeout(function () {
+      ovTimer = null;
+      ovEl.classList.remove('show');
+      if (cb) { cb(); }
+    }, ms);
+  }
+}
+function overlayEnd(big, sub, btnLabel, onBtn) {
+  ovBig.textContent = big;
+  ovSub.textContent = sub;
+  ovBtn.textContent = btnLabel;
+  ovBtn.classList.add('show');
+  ovBtn.onclick = onBtn;
+  ovEl.classList.add('show');
+}
+
+var T = { left: GAME_SECONDS * 1000, limit: GAME_SECONDS * 1000, running: false, last: 0 };
+var cur = -1;
+var run = null;
+
+function tick(ts) {
+  if (!T.running) { return; }
+  var dt = ts - T.last;
+  T.last = ts;
+  if (dt < 0) { dt = 0; }
+  if (dt > 250) { dt = 250; }
+  T.left -= dt;
+  if (T.left <= 0) {
+    T.left = 0;
+    paintTimer();
+    T.running = false;
+    /* timeout() runs finish(), which closes the run; closing it here first
+       would make timeout() think the game was already over */
+    if (run) { run.api.timeout(); }
+    return;
+  }
+  paintTimer();
+  if (run && run.frame) { run.frame(dt); }
+  requestAnimationFrame(tick);
+}
+
+function startTimer() {
+  T.left = GAME_SECONDS * 1000;
+  T.limit = T.left;
+  T.running = true;
+  T.last = performance.now();
+  paintTimer();
+  requestAnimationFrame(tick);
+}
+
+function newRun() {
+  var cleanups = [];
+  var frameCb = null;
+  var closed = false;
+  var layer = el('div', 'fill');
+  stageEl.appendChild(layer);
+  var api = {
+    layer: layer,
+    add: function (node) { layer.appendChild(node); return node; },
+    on: function (target, type, fn, opts) {
+      target.addEventListener(type, fn, opts || false);
+      cleanups.push(function () { target.removeEventListener(type, fn, opts || false); });
+    },
+    after: function (ms, fn) {
+      var t = setTimeout(fn, ms);
+      cleanups.push(function () { clearTimeout(t); });
+      return t;
+    },
+    every: function (ms, fn) {
+      var t = setInterval(fn, ms);
+      cleanups.push(function () { clearInterval(t); });
+      return t;
+    },
+    frame: function (fn) { frameCb = fn; },
+    win: function () { if (!closed) { closed = true; finish(true); } },
+    timeout: function () { if (!closed) { closed = true; finish(false); } },
+    close: function () {
+      closed = true;
+      for (var i = 0; i < cleanups.length; i++) { try { cleanups[i](); } catch (e) {} }
+      cleanups = [];
+      if (layer.parentNode) { layer.parentNode.removeChild(layer); }
+    },
+    dead: function () { return closed; }
+  };
+  var r = {
+    api: api,
+    frame: function (dt) { if (frameCb && !closed) { frameCb(dt); } }
+  };
+  run = r;
+  return r;
+}
+
+function finish(won) {
+  T.running = false;
+  var r = run;
+  run = null;
+  if (r) { r.api.close(); }
+  if (won) {
+    award();
+    overlay('برافو!', '+ ' + ar(POINTS) + ' نقطة', 1150, next);
+  } else {
+    overlay('خلص الوقت', 'يلا اللعبة اللي بعدها', 950, next);
+  }
+}
+
+function next() {
+  cur++;
+  paintStep();
+  if (cur >= GAMES.length) { endScreen(); return; }
+  var g = GAMES[cur];
+  overlay(g.name, 'لعبة ' + ar(cur + 1) + ' من ' + ar(GAMES.length), 1050, function () {
+    var r = newRun();
+    try { g.setup(r.api); } catch (e) { r.api.timeout(); return; }
+    startTimer();
+  });
+}
+
+function endScreen() {
+  T.running = false;
+  var msg = sync.myPts >= MAX_PTS
+    ? 'خلصت كل الألعاب ووصلت ١٠٠ نقطة!'
+    : 'خلصت كل الألعاب. نقاطك ' + ar(sync.myPts) + '.';
+  overlayEnd('برافو يا ' + KIDS[KID].name + '!', msg, 'من الأول', function () {
+    ovEl.classList.remove('show');
+    cur = -1;
+    next();
+  });
+}
+
+/* ============================================================
+   shared canvas
+   ============================================================ */
+function canvasLayer(api) {
+  var box = api.layer.getBoundingClientRect();
+  var W = Math.max(240, Math.round(box.width));
+  var H = Math.max(240, Math.round(box.height));
+  var cv = el('canvas', 'cv');
+  var dpr = Math.min(3, window.devicePixelRatio || 1);
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(H * dpr);
+  cv.style.width = '100%';
+  cv.style.height = '100%';
+  var ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  api.add(cv);
+  return { cv: cv, ctx: ctx, W: W, H: H };
+}
+function noteLine(api, txt) {
+  var n = el('div', 'note', txt);
+  api.add(n);
+  return n;
+}
+function pos(cv, e) {
+  var r = cv.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+/* ============================================================
+   1 - bubbles: pop eight
+   ============================================================ */
+function gBubbles(api) {
+  var c = canvasLayer(api);
+  var ctx = c.ctx, W = c.W, H = c.H;
+  var NEED = 8;
+  var got = 0;
+  var note = noteLine(api, '');
+  var COL = ['#4fd1c5', '#ffc845', '#ff7d97', '#7f9cff', '#9be36b'];
+  var bub = [];
+  function label() { note.textContent = 'دوّس ' + ar(got) + ' من ' + ar(NEED) + ' فقاعات'; }
+  label();
+  function spawn(anywhere) {
+    var r = rnd(Math.max(26, W * 0.055), Math.max(38, W * 0.09));
+    bub.push({
+      x: rnd(r + 8, Math.max(r + 10, W - r - 8)),
+      y: anywhere ? rnd(H * 0.2, H * 0.92) : H + r + 10,
+      r: r,
+      vy: rnd(30, 56),
+      ph: rnd(0, 6.28),
+      col: COL[ri(0, COL.length - 1)],
+      sx: 0
+    });
+  }
+  for (var i = 0; i < 5; i++) { spawn(true); }
+  api.frame(function (dt) {
+    var s = dt / 1000;
+    ctx.clearRect(0, 0, W, H);
+    for (var k = bub.length - 1; k >= 0; k--) {
+      var b = bub[k];
+      b.y -= b.vy * s;
+      b.ph += s * 2.1;
+      if (b.y < -b.r - 10) { bub.splice(k, 1); spawn(false); continue; }
+      b.sx = b.x + Math.sin(b.ph) * 7;
+      ctx.beginPath();
+      ctx.arc(b.sx, b.y, b.r, 0, 6.2832);
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = b.col;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = b.col;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(b.sx - b.r * 0.32, b.y - b.r * 0.34, b.r * 0.2, 0, 6.2832);
+      ctx.fillStyle = 'rgba(255,255,255,.6)';
+      ctx.fill();
+    }
+  });
+  api.on(c.cv, 'pointerdown', function (e) {
+    if (api.dead()) { return; }
+    e.preventDefault();
+    var p = pos(c.cv, e);
+    for (var k = bub.length - 1; k >= 0; k--) {
+      var b = bub[k];
+      var dx = p.x - b.sx, dy = p.y - b.y;
+      if (dx * dx + dy * dy <= (b.r + 14) * (b.r + 14)) {
+        bub.splice(k, 1);
+        spawn(false);
+        got++;
+        label();
+        if (got >= NEED) { api.win(); }
+        return;
+      }
+    }
+  }, { passive: false });
+}
+
+/* ============================================================
+   2 - memory: three pairs
+   ============================================================ */
+function gMemory(api) {
+  var POOL = [
+    { k: 'circle', c: '#ffc845' }, { k: 'star', c: '#4fd1c5' },
+    { k: 'triangle', c: '#ff7d97' }, { k: 'square', c: '#7f9cff' },
+    { k: 'diamond', c: '#9be36b' }
+  ];
+  var pick = shuffle(POOL.slice(0)).slice(0, 3);
+  var deck = shuffle(pick.concat(pick));
+  var wrap = el('div', 'mem');
+  api.add(wrap);
+  var note = noteLine(api, '');
+  var open = [];
+  var matched = 0;
+  var lock = false;
+  function label() { note.textContent = 'لاقي الأزواج ' + ar(matched) + ' من ٣'; }
+  label();
+  deck.forEach(function (sym) {
+    var b = el('button', 'mcard');
+    b.setAttribute('type', 'button');
+    b.innerHTML = '<span class="bk">?</span><span class="face">' + shapeSVG(sym.k, sym.c) + '</span>';
+    b.onclick = function () {
+      if (lock || api.dead() || b.classList.contains('open') || b.classList.contains('done')) { return; }
+      b.classList.add('open');
+      open.push(b);
+      if (open.length < 2) { return; }
+      var a = open[0], d = open[1];
+      open = [];
+      var same = a.getElementsByClassName('face')[0].innerHTML ===
+                 d.getElementsByClassName('face')[0].innerHTML;
+      if (same) {
+        a.classList.add('done');
+        d.classList.add('done');
+        a.classList.remove('open');
+        d.classList.remove('open');
+        matched++;
+        label();
+        if (matched >= 3) { api.win(); }
+        return;
+      }
+      lock = true;
+      api.after(750, function () {
+        a.classList.remove('open');
+        d.classList.remove('open');
+        lock = false;
+      });
+    };
+    wrap.appendChild(b);
+  });
+}
+
+/* ============================================================
+   3 - counting: three right answers
+   ============================================================ */
+function gCount(api) {
+  var wrap = el('div', 'cnt');
+  api.add(wrap);
+  var items = el('div', 'items');
+  var opts = el('div', 'opts');
+  wrap.appendChild(items);
+  wrap.appendChild(opts);
+  var note = noteLine(api, '');
+  var SYM = [
+    { k: 'circle', c: '#ffc845' }, { k: 'star', c: '#4fd1c5' },
+    { k: 'triangle', c: '#ff7d97' }, { k: 'square', c: '#7f9cff' },
+    { k: 'diamond', c: '#9be36b' }
+  ];
+  var round = 0;
+  var NEED = 3;
+  function label() { note.textContent = 'كام واحدة؟ ' + ar(round) + ' من ' + ar(NEED); }
+  function newRound() {
+    label();
+    var n = ri(3, 7);
+    var sym = SYM[ri(0, SYM.length - 1)];
+    items.innerHTML = '';
+    for (var i = 0; i < n; i++) {
+      var one = el('span');
+      one.innerHTML = shapeSVG(sym.k, sym.c);
+      items.appendChild(one);
+    }
+    var choices = [n];
+    var guard = 0;
+    while (choices.length < 3 && guard++ < 60) {
+      var cand = n + ri(-2, 2);
+      if (cand > 0 && cand !== n && choices.indexOf(cand) < 0) { choices.push(cand); }
+    }
+    shuffle(choices);
+    opts.innerHTML = '';
+    choices.forEach(function (v) {
+      var b = el('button', 'obtn', ar(v));
+      b.setAttribute('type', 'button');
+      b.onclick = function () {
+        if (api.dead()) { return; }
+        if (v === n) {
+          round++;
+          if (round >= NEED) { api.win(); } else { newRound(); }
+        } else {
+          shake(opts);
+        }
+      };
+      opts.appendChild(b);
+    });
+  }
+  newRound();
+}
+
+/* ============================================================
+   4 - matching: tap the twin shape
+   ============================================================ */
+var SHAPES = ['circle', 'square', 'triangle', 'star', 'diamond'];
+var INK = ['#ffc845', '#4fd1c5', '#ff7d97', '#7f9cff', '#9be36b'];
+function shapeSVG(kind, color) {
+  var body;
+  if (kind === 'circle') { body = '<circle cx="50" cy="50" r="42" fill="' + color + '"/>'; }
+  else if (kind === 'square') { body = '<rect x="9" y="9" width="82" height="82" rx="9" fill="' + color + '"/>'; }
+  else if (kind === 'triangle') { body = '<polygon points="50,7 95,91 5,91" fill="' + color + '"/>'; }
+  else if (kind === 'diamond') { body = '<polygon points="50,4 96,50 50,96 4,50" fill="' + color + '"/>'; }
+  else { body = '<polygon points="50,4 62,37 97,37 68,58 79,93 50,71 21,93 32,58 3,37 38,37" fill="' + color + '"/>'; }
+  return '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">' + body + '</svg>';
+}
+function gMatch(api) {
+  var wrap = el('div', 'mch');
+  api.add(wrap);
+  var target = el('div', 'target');
+  var grid = el('div', 'grid');
+  wrap.appendChild(target);
+  wrap.appendChild(grid);
+  var note = noteLine(api, '');
+  var round = 0;
+  var NEED = 4;
+  function label() { note.textContent = 'دوّس على الشكل زي اللي فوق ' + ar(round) + ' من ' + ar(NEED); }
+  function newRound() {
+    label();
+    var tk = SHAPES[ri(0, SHAPES.length - 1)];
+    var tc = INK[ri(0, INK.length - 1)];
+    target.innerHTML = shapeSVG(tk, tc);
+    var seen = [tk + '|' + tc];
+    var opts = [{ k: tk, c: tc, right: true }];
+    var guard = 0;
+    while (opts.length < 4 && guard++ < 200) {
+      var k = SHAPES[ri(0, SHAPES.length - 1)];
+      var c = INK[ri(0, INK.length - 1)];
+      if (seen.indexOf(k + '|' + c) >= 0) { continue; }
+      seen.push(k + '|' + c);
+      opts.push({ k: k, c: c, right: false });
+    }
+    shuffle(opts);
+    grid.innerHTML = '';
+    opts.forEach(function (o) {
+      var b = el('button');
+      b.setAttribute('type', 'button');
+      b.innerHTML = shapeSVG(o.k, o.c);
+      b.onclick = function () {
+        if (api.dead()) { return; }
+        if (o.right) {
+          round++;
+          if (round >= NEED) { api.win(); } else { newRound(); }
+        } else {
+          shake(grid);
+        }
+      };
+      grid.appendChild(b);
+    });
+  }
+  newRound();
+}
+
+/* ============================================================
+   5 - copy the lights
+   ============================================================ */
+function gSimon(api) {
+  var wrap = el('div', 'sim');
+  api.add(wrap);
+  var note = noteLine(api, '');
+  var COLS = ['#ff7d97', '#ffc845', '#4fd1c5'];
+  var pads = [];
+  for (var i = 0; i < 3; i++) {
+    var b = el('button');
+    b.setAttribute('type', 'button');
+    b.style.background = COLS[i];
+    (function (idx, btn) {
+      btn.onclick = function () { tap(idx); };
+    })(i, b);
+    pads.push(b);
+    wrap.appendChild(b);
+  }
+  var level = 0;
+  var seq = [];
+  var input = 0;
+  var showing = true;
+  var NEED = 3;
+  function label() { note.textContent = 'زيك زي النور: ' + ar(Math.min(level + 1, NEED)) + ' من ' + ar(NEED); }
+  function lit(idx, ms) {
+    pads[idx].classList.add('lit');
+    api.after(ms, function () { pads[idx].classList.remove('lit'); });
+  }
+  function show() {
+    showing = true;
+    label();
+    var step = 0;
+    function one() {
+      if (api.dead()) { return; }
+      if (step >= seq.length) { showing = false; input = 0; return; }
+      lit(seq[step], 380);
+      step++;
+      api.after(620, one);
+    }
+    api.after(500, one);
+  }
+  function tap(idx) {
+    if (api.dead() || showing) { return; }
+    lit(idx, 150);
+    if (seq[input] === idx) {
+      input++;
+      if (input >= seq.length) {
+        level++;
+        if (level >= NEED) { api.win(); return; }
+        seq.push(ri(0, 2));
+        api.after(650, show);
+      }
+    } else {
+      input = 0;
+      api.after(500, show);
+    }
+  }
+  seq.push(ri(0, 2));
+  show();
+}
+
+/* ============================================================
+   6 - quick sums
+   ============================================================ */
+function gMath(api) {
+  var wrap = el('div', 'mth');
+  api.add(wrap);
+  var eq = el('div', 'eq');
+  var dots = el('div', 'dots');
+  var opts = el('div', 'opts');
+  wrap.appendChild(eq);
+  wrap.appendChild(dots);
+  wrap.appendChild(opts);
+  var note = noteLine(api, '');
+  var round = 0;
+  var NEED = 3;
+  function label() { note.textContent = 'كام؟ ' + ar(round) + ' من ' + ar(NEED); }
+  function group(n) {
+    var g = el('div', 'dotgroup');
+    for (var i = 0; i < n; i++) { g.appendChild(el('i')); }
+    return g;
+  }
+  function newRound() {
+    label();
+    var a = ri(1, 4);
+    var b = ri(1, 5 - a);
+    var sum = a + b;
+    eq.innerHTML = '';
+    eq.appendChild(el('span', null, ar(a)));
+    eq.appendChild(el('span', null, '+'));
+    eq.appendChild(el('span', null, ar(b)));
+    eq.appendChild(el('span', null, '='));
+    eq.appendChild(el('span', null, '؟'));
+    dots.innerHTML = '';
+    dots.appendChild(group(a));
+    dots.appendChild(el('span', null, '+'));
+    dots.appendChild(group(b));
+    var choices = [sum];
+    var guard = 0;
+    while (choices.length < 3 && guard++ < 60) {
+      var cand = sum + ri(-2, 2);
+      if (cand > 0 && cand !== sum && choices.indexOf(cand) < 0) { choices.push(cand); }
+    }
+    shuffle(choices);
+    opts.innerHTML = '';
+    choices.forEach(function (v) {
+      var btn = el('button', 'obtn', ar(v));
+      btn.setAttribute('type', 'button');
+      btn.onclick = function () {
+        if (api.dead()) { return; }
+        if (v === sum) {
+          round++;
+          if (round >= NEED) { api.win(); } else { newRound(); }
+        } else {
+          shake(opts);
+        }
+      };
+      opts.appendChild(btn);
+    });
+  }
+  newRound();
+}
+
+/* ============================================================
+   7 - smallest to biggest
+   ============================================================ */
+function gOrder(api) {
+  var wrap = el('div', 'ord');
+  api.add(wrap);
+  var note = noteLine(api, '');
+  var box = api.layer.getBoundingClientRect();
+  var base = Math.min(box.width / 6.2, box.height / 3.4);
+  var ranks = shuffle([0, 1, 2, 3]);
+  var want = 0;
+  var btns = [];
+  function label() { note.textContent = 'من الصغير للكبير ' + ar(want) + ' من ٤'; }
+  function reset() {
+    want = 0;
+    btns.forEach(function (b) { b.classList.remove('ok'); });
+    label();
+  }
+  ranks.forEach(function (rank) {
+    var b = el('button');
+    b.setAttribute('type', 'button');
+    var d = Math.round(base * (0.85 + rank * 0.55));
+    var i = el('i');
+    i.style.width = d + 'px';
+    i.style.height = d + 'px';
+    b.appendChild(i);
+    b.onclick = function () {
+      if (api.dead()) { return; }
+      if (rank === want) {
+        b.classList.add('ok');
+        want++;
+        label();
+        if (want >= 4) { api.win(); }
+      } else {
+        shake(wrap);
+        reset();
+      }
+    };
+    btns.push(b);
+    wrap.appendChild(b);
+  });
+  label();
+}
+
+/* ============================================================
+   8 - odd one out
+   ============================================================ */
+function gOdd(api) {
+  var wrap = el('div', 'odd');
+  api.add(wrap);
+  var note = noteLine(api, '');
+  var SETS = [
+    [{ k: 'circle', c: '#ffc845' }, { k: 'circle', c: '#7f9cff' }],
+    [{ k: 'star', c: '#4fd1c5' }, { k: 'star', c: '#ff7d97' }],
+    [{ k: 'triangle', c: '#9be36b' }, { k: 'square', c: '#9be36b' }],
+    [{ k: 'square', c: '#ff7d97' }, { k: 'diamond', c: '#ffc845' }]
+  ];
+  var round = 0;
+  var NEED = 3;
+  function label() { note.textContent = 'دوّس على اللي مش زيهم ' + ar(round) + ' من ' + ar(NEED); }
+  function newRound() {
+    label();
+    var set = SETS[round % SETS.length];
+    var same = set[0], odd = set[1];
+    var spot = ri(0, 5);
+    wrap.innerHTML = '';
+    for (var i = 0; i < 6; i++) {
+      var shape = i === spot ? odd : same;
+      var b = el('button');
+      b.innerHTML = shapeSVG(shape.k, shape.c);
+      b.setAttribute('type', 'button');
+      (function (isOdd) {
+        b.onclick = function () {
+          if (api.dead()) { return; }
+          if (isOdd) {
+            round++;
+            if (round >= NEED) { api.win(); } else { newRound(); }
+          } else {
+            shake(wrap);
+          }
+        };
+      })(i === spot);
+      wrap.appendChild(b);
+    }
+  }
+  newRound();
+}
+
+/* ============================================================
+   9 - catch the stars
+   ============================================================ */
+function gCatch(api) {
+  var c = canvasLayer(api);
+  var ctx = c.ctx, W = c.W, H = c.H;
+  var NEED = 6;
+  var got = 0;
+  var note = noteLine(api, '');
+  var bw = Math.max(78, W * 0.26);
+  var bh = 26;
+  var bx = W / 2;
+  var tx = W / 2;
+  var stars = [];
+  var spawnIn = 400;
+  function label() { note.textContent = 'امسك ' + ar(got) + ' من ' + ar(NEED) + ' نجوم'; }
+  label();
+  function starPath(x, y, r) {
+    ctx.beginPath();
+    for (var i = 0; i < 10; i++) {
+      var rad = (i % 2 === 0) ? r : r * 0.46;
+      var a = -Math.PI / 2 + i * Math.PI / 5;
+      var px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad;
+      if (i === 0) { ctx.moveTo(px, py); } else { ctx.lineTo(px, py); }
+    }
+    ctx.closePath();
+  }
+  api.frame(function (dt) {
+    var s = dt / 1000;
+    bx += (tx - bx) * Math.min(1, s * 12);
+    spawnIn -= dt;
+    if (spawnIn <= 0) {
+      spawnIn = rnd(650, 1000);
+      stars.push({ x: rnd(24, W - 24), y: -20, vy: rnd(H * 0.22, H * 0.36), r: rnd(13, 18), sp: rnd(2, 4) });
+    }
+    ctx.clearRect(0, 0, W, H);
+    /* basket */
+    var by = H - 34;
+    ctx.fillStyle = '#1b2735';
+    ctx.strokeStyle = KIDS[KID].color;
+    ctx.lineWidth = 3;
+    var bx0 = bx - bw / 2;
+    ctx.beginPath();
+    if (ctx.roundRect) { ctx.roundRect(bx0, by, bw, bh, 10); }
+    else { ctx.rect(bx0, by, bw, bh); }
+    ctx.fill();
+    ctx.stroke();
+    for (var k = stars.length - 1; k >= 0; k--) {
+      var st = stars[k];
+      st.y += st.vy * s;
+      st.x += Math.sin(st.y / 40) * 12 * s;
+      starPath(st.x, st.y, st.r);
+      ctx.fillStyle = '#ffc845';
+      ctx.fill();
+      if (st.y > by - st.r && st.y < by + bh + st.r && Math.abs(st.x - bx) < bw / 2 + st.r * 0.7) {
+        stars.splice(k, 1);
+        got++;
+        label();
+        if (got >= NEED) { api.win(); return; }
+        continue;
+      }
+      if (st.y > H + 30) { stars.splice(k, 1); }
+    }
+  });
+  function move(e) {
+    if (api.dead()) { return; }
+    e.preventDefault();
+    var p = pos(c.cv, e);
+    tx = Math.max(bw / 2, Math.min(W - bw / 2, p.x));
+  }
+  api.on(c.cv, 'pointerdown', move, { passive: false });
+  api.on(c.cv, 'pointermove', function (e) { if (e.buttons || e.pointerType === 'touch') { move(e); } }, { passive: false });
+}
+
+/* ============================================================
+   10 - slide the four pieces back
+   ============================================================ */
+function gPuzzle(api) {
+  var box = api.layer.getBoundingClientRect();
+  var W = Math.max(240, Math.round(box.width));
+  var H = Math.max(240, Math.round(box.height));
+  var S = Math.min(W, H) - 20;
+  var ox = Math.round((W - S) / 2);
+  var oy = Math.round((H - S) / 2);
+  var half = S / 2;
+  var gap = 3;
+
+  var pic = document.createElement('canvas');
+  pic.width = S;
+  pic.height = S;
+  var p = pic.getContext('2d');
+  var sky = p.createLinearGradient(0, 0, 0, S);
+  sky.addColorStop(0, '#2b4a6b');
+  sky.addColorStop(1, '#7fa9c9');
+  p.fillStyle = sky;
+  p.fillRect(0, 0, S, S);
+  p.beginPath();
+  p.arc(S * 0.74, S * 0.24, S * 0.1, 0, 6.2832);
+  p.fillStyle = '#ffd76a';
+  p.fill();
+  p.beginPath();
+  p.moveTo(0, S * 0.78);
+  p.quadraticCurveTo(S * 0.3, S * 0.5, S * 0.62, S * 0.8);
+  p.quadraticCurveTo(S * 0.82, S * 0.95, S, S * 0.74);
+  p.lineTo(S, S);
+  p.lineTo(0, S);
+  p.closePath();
+  p.fillStyle = '#2f6b46';
+  p.fill();
+  p.fillStyle = '#e9dcc3';
+  p.fillRect(S * 0.12, S * 0.5, S * 0.3, S * 0.26);
+  p.beginPath();
+  p.moveTo(S * 0.07, S * 0.5);
+  p.lineTo(S * 0.27, S * 0.32);
+  p.lineTo(S * 0.47, S * 0.5);
+  p.closePath();
+  p.fillStyle = '#b6463a';
+  p.fill();
+  p.fillStyle = '#8a5a33';
+  p.fillRect(S * 0.22, S * 0.62, S * 0.1, S * 0.14);
+
+  var cv = el('canvas');
+  var dpr = Math.min(3, window.devicePixelRatio || 1);
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(H * dpr);
+  cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation';
+  api.add(cv);
+  var ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  noteLine(api, 'بدّل القطعتين بمكان بعض');
+
+  var order = [0, 1, 2, 3];
+  do { shuffle(order); } while (order[0] === 0 && order[1] === 1 && order[2] === 2 && order[3] === 3);
+  var sel = -1;
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalAlpha = 0.1;
+    ctx.drawImage(pic, ox, oy, S, S);
+    ctx.globalAlpha = 1;
+    for (var slot = 0; slot < 4; slot++) {
+      var gx = slot % 2, gy = Math.floor(slot / 2);
+      var dx = ox + gx * half, dy = oy + gy * half;
+      var tile = order[slot];
+      var sx = (tile % 2) * half, sy = Math.floor(tile / 2) * half;
+      ctx.drawImage(pic, sx, sy, half, half, dx + gap, dy + gap, half - gap * 2, half - gap * 2);
+      if (slot === sel) {
+        ctx.strokeStyle = KIDS[KID].color;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(dx + gap, dy + gap, half - gap * 2, half - gap * 2);
+      }
+    }
+    ctx.strokeStyle = '#16202c';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(ox, oy, S, S);
+  }
+  draw();
+
+  function solved() {
+    for (var i = 0; i < 4; i++) { if (order[i] !== i) { return false; } }
+    return true;
+  }
+  api.on(cv, 'pointerdown', function (e) {
+    if (api.dead()) { return; }
+    var pt = pos(cv, e);
+    if (pt.x < ox || pt.y < oy || pt.x > ox + S || pt.y > oy + S) { return; }
+    var gx = Math.min(1, Math.floor((pt.x - ox) / half));
+    var gy = Math.min(1, Math.floor((pt.y - oy) / half));
+    var cell = gy * 2 + gx;
+    if (sel < 0) { sel = cell; draw(); return; }
+    if (sel === cell) { sel = -1; draw(); return; }
+    var t = order[sel];
+    order[sel] = order[cell];
+    order[cell] = t;
+    sel = -1;
+    draw();
+    if (solved()) { api.win(); }
+  });
+}
+
+/* ============================================================
+   the ten games
+   ============================================================ */
+var GAMES = [
+  { name: 'الفقاعات', setup: gBubbles },
+  { name: 'الذاكرة', setup: gMemory },
+  { name: 'العد', setup: gCount },
+  { name: 'التطابق', setup: gMatch },
+  { name: 'زي النور', setup: gSimon },
+  { name: 'الحساب', setup: gMath },
+  { name: 'من الصغير للكبير', setup: gOrder },
+  { name: 'الدخيل', setup: gOdd },
+  { name: 'النجوم', setup: gCatch },
+  { name: 'البازل', setup: gPuzzle }
+];
+
+/* ============================================================
+   who is playing
+   ============================================================ */
+function picker() {
+  ovEl.classList.remove('show');
+  var layer = el('div', 'fill');
+  stageEl.appendChild(layer);
+  var head = el('div', null, 'مين بيلعب؟');
+  head.style.cssText = 'position:absolute;top:14px;right:0;left:0;text-align:center;font-size:20px;font-weight:700;color:#8b9bad';
+  layer.appendChild(head);
+  var wrap = el('div');
+  wrap.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:56px 18px 18px';
+  layer.appendChild(wrap);
+  KIDS.forEach(function (kid, i) {
+    var b = el('button', null, kid.name);
+    b.setAttribute('type', 'button');
+    b.style.cssText = 'font-family:inherit;font-size:26px;font-weight:700;height:74px;border:0;' +
+      'border-radius:16px;background:' + kid.color + ';color:#0a0f14;touch-action:manipulation';
+    b.onclick = function () {
+      location.search = '?k=' + i + (dbRaw ? '&db=' + encodeURIComponent(DB_PATH) : '');
+    };
+    wrap.appendChild(b);
+  });
+}
+
+function boot() {
+  if (KID < 0) { picker(); return; }
+  document.documentElement.style.setProperty('--accent', KIDS[KID].color);
+  nameEl.textContent = KIDS[KID].name;
+  document.title = KIDS[KID].name;
+  paintScore();
+  paintTimer();
+  stepEl.textContent = 'لعبة ' + ar(START_GAME + 1) + ' من ' + ar(GAMES.length);
+  loadBoard();
+  setInterval(softSync, 10000);
+  cur = START_GAME - 1;
+  next();
+}
+boot();
+})();
+</script>
+</body>
+</html>
