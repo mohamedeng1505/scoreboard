@@ -270,7 +270,9 @@ var sync = {
   myPts: 0,          /* what the board says this child has */
   queued: 0,         /* wins not yet written */
   busy: false,
-  tries: 0
+  tries: 0,
+  wSet: false,       /* the board already has this child's moment of reaching 100 */
+  doneSent: false    /* this child has told the board he played all ten */
 };
 
 function loadBoard() {
@@ -280,6 +282,16 @@ function loadBoard() {
     if (st && st.v === PROTO && st.s && st.s.length === 4) {
       sync.ready = true;
       if (!sync.queued) { sync.myPts = clampPts(st.s[KID]); }
+      if (st.w) {
+        var wv = st.w[KID];
+        if (wv === undefined) { wv = st.w[String(KID)]; }
+        if (wv) { sync.wSet = true; }
+      }
+      if (st.d) {
+        var dv = st.d[KID];
+        if (dv === undefined) { dv = st.d[String(KID)]; }
+        if (dv) { sync.doneSent = true; }
+      }
       paintScore();
       if (sync.queued) { flushWrites(); }
       return;
@@ -330,6 +342,14 @@ function flushWrites() {
     var body = {};
     body['s/' + KID] = nv;
     body.f = MY_ID;
+    if (nv >= MAX_PTS && !sync.wSet) {
+      /* he has just reached 100: the board stamps the moment, and places are
+         handed out in that order */
+      sync.wSet = true;
+      sync.doneSent = true;
+      body['w/' + KID] = Date.now();
+      body['d/' + KID] = 1;
+    }
     req('PATCH', URL_STATE, JSON.stringify(body), function (ok2) {
       sync.busy = false;
       if (ok2) {
@@ -518,8 +538,24 @@ function next() {
   });
 }
 
+/* he has played his ten games: say so, so the board can complete the ranking */
+function finishSignal() {
+  if (sync.doneSent) { return; }
+  sync.doneSent = true;
+  var body = {};
+  body['d/' + KID] = 1;
+  body.f = MY_ID;
+  req('PATCH', URL_STATE, JSON.stringify(body), function (ok) {
+    if (!ok) {
+      sync.doneSent = false;
+      setTimeout(finishSignal, 2000);
+    }
+  });
+}
+
 function endScreen() {
   T.running = false;
+  finishSignal();
   var msg = sync.myPts >= MAX_PTS
     ? 'خلصت كل الألعاب ووصلت ١٠٠ نقطة!'
     : 'خلصت كل الألعاب. نقاطك ' + ar(sync.myPts) + '.';

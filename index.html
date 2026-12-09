@@ -60,12 +60,61 @@
   .nm {
     flex: 0 0 auto;
     width: 21vw;
-    font-size: 4.1vw;
-    font-weight: 700;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.6vh;
     line-height: 1.05;
     color: currentColor;
     letter-spacing: 0;
   }
+  .nmtxt { font-size: 4.1vw; font-weight: 700; }
+
+  /* the place a boy earned, under his name */
+  .badge {
+    display: none;
+    align-items: center;
+    gap: 0.6vw;
+    align-self: flex-start;
+    padding: 0.45vh 1vw 0.45vh 0.8vw;
+    border-radius: 1.1vh;
+    font-size: 1.7vw;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    background: rgba(255,255,255,0.07);
+    color: #c8d4e0;
+  }
+  .row.rank .badge { display: inline-flex; }
+  .badge .ic { width: 2.1vw; height: 2.1vw; display: block; flex: 0 0 auto; }
+  .badge.b1 { background: rgba(255,215,106,0.18); color: #ffd76a; }
+  .badge.b2 { background: rgba(215,222,232,0.16); color: #d7dee8; }
+  .badge.b3 { background: rgba(208,138,78,0.18); color: #d9a06a; }
+  .badge.b4 { background: rgba(139,155,173,0.14); color: #a9b8c7; }
+
+  /* the winner: the row itself becomes the celebration */
+  .row.r1 {
+    transform: scale(1.03);
+    z-index: 3;
+    border-color: #ffd76a;
+    box-shadow: 0 0 5vh rgba(255,215,106,0.30), inset 0 0 0 0.35vh rgba(255,215,106,0.45);
+    animation: lift 1s cubic-bezier(0.2,0.9,0.3,1) both;
+  }
+  @keyframes lift {
+    0%   { transform: scale(1); }
+    45%  { transform: scale(1.055); }
+    100% { transform: scale(1.03); }
+  }
+  .row.s0.r1 { background: linear-gradient(90deg, rgba(255,200,69,0.20), #131c26 58%); }
+  .row.s1.r1 { background: linear-gradient(90deg, rgba(79,209,197,0.20), #131c26 58%); }
+  .row.s2.r1 { background: linear-gradient(90deg, rgba(255,125,151,0.20), #131c26 58%); }
+  .row.s3.r1 { background: linear-gradient(90deg, rgba(127,156,255,0.20), #131c26 58%); }
+  .row.r1 .nmtxt { font-size: 4.7vw; }
+  .row.r1 .pct { font-size: 5.2vw; color: #ffd76a; }
+  .row.r1 .track { height: 5vh; }
+  .cf { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+  .row .track, .row .pct, .row .nm { position: relative; z-index: 2; }
+
   .row.focus .nm { text-shadow: 0 0 2.4vw rgba(255,255,255,0.16); }
 
   .track {
@@ -141,24 +190,28 @@
   <div id="conn" class="off"><span class="dot"></span><span class="txt">غير متصل</span></div>
   <div id="rows">
     <div class="row s0" id="r0">
-      <div class="nm">أدهم</div>
+      <div class="nm"><span class="nmtxt">أدهم</span><span class="badge"></span></div>
       <div class="track"><div class="fill"></div></div>
       <div class="pct">0</div>
+      <canvas class="cf"></canvas>
     </div>
     <div class="row s1" id="r1">
-      <div class="nm">عمر</div>
+      <div class="nm"><span class="nmtxt">عمر</span><span class="badge"></span></div>
       <div class="track"><div class="fill"></div></div>
       <div class="pct">0</div>
+      <canvas class="cf"></canvas>
     </div>
     <div class="row s2" id="r2">
-      <div class="nm">يونس</div>
+      <div class="nm"><span class="nmtxt">يونس</span><span class="badge"></span></div>
       <div class="track"><div class="fill"></div></div>
       <div class="pct">0</div>
+      <canvas class="cf"></canvas>
     </div>
     <div class="row s3" id="r3">
-      <div class="nm">موسى</div>
+      <div class="nm"><span class="nmtxt">موسى</span><span class="badge"></span></div>
       <div class="track"><div class="fill"></div></div>
       <div class="pct">0</div>
+      <canvas class="cf"></canvas>
     </div>
   </div>
   <div id="foot">
@@ -198,7 +251,9 @@
     rows.push({
       el: el,
       fill: el.getElementsByClassName('fill')[0],
-      pct: el.getElementsByClassName('pct')[0]
+      pct: el.getElementsByClassName('pct')[0],
+      badge: el.getElementsByClassName('badge')[0],
+      cf: el.getElementsByClassName('cf')[0]
     });
   }
 
@@ -246,18 +301,130 @@
     return v;
   }
 
-  /* the board sorts itself by value, highest first; a tie keeps the base order
-     أدهم، عمر، يونس، موسى. Only this screen sorts: the phone keeps its fixed
-     order so rows never move under a thumb. */
+  /* ---------------- places ----------------
+     w[i]: the moment that boy first reached 100 (null until he does)
+     d[i]: he has played all ten games
+     Places are earned in the order boys reach 100. Once all four have
+     finished, whoever never got there is placed by score, so the board always
+     ends as a full ranking. Only this screen works this out; the phones just
+     report their own two facts. */
+  var KID_COLORS = ['#ffc845', '#4fd1c5', '#ff7d97', '#7f9cff'];
+  var won = [null, null, null, null];
+  var done = [0, 0, 0, 0];
+  var ranks = [0, 0, 0, 0];
+  var lastChamp = -1;
+  var cfToken = 0;
+
+  function computeRanks() {
+    var r = [0, 0, 0, 0], i, firsts = [];
+    for (i = 0; i < 4; i++) { if (won[i]) { firsts.push({ i: i, t: Number(won[i]) }); } }
+    firsts.sort(function (a, b) { return (a.t - b.t) || (a.i - b.i); });
+    for (i = 0; i < firsts.length; i++) { r[firsts[i].i] = i + 1; }
+    var allDone = done[0] && done[1] && done[2] && done[3];
+    if (allDone && firsts.length < 4) {
+      var rest = [];
+      for (i = 0; i < 4; i++) { if (!r[i]) { rest.push(i); } }
+      /* equal scores: the base order decides, أدهم ثم عمر ثم يونس ثم موسى */
+      rest.sort(function (a, b) { return (scores[b] - scores[a]) || (a - b); });
+      for (i = 0; i < rest.length; i++) { r[rest[i]] = firsts.length + i + 1; }
+    }
+    return r;
+  }
+
+  var LABELS = ['', 'الفائز', 'المركز الثاني', 'المركز الثالث', 'المركز الرابع'];
+  var CROWN = '<svg class="ic" viewBox="0 0 24 20" aria-hidden="true">' +
+    '<path d="M2 17h20l-2-11-5.2 4.2L12 2 9.2 10.2 4 6z" fill="currentColor"/></svg>';
+  var MEDAL = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/>' +
+    '<circle cx="12" cy="12" r="3.6" fill="currentColor"/></svg>';
+
+  /* the board sorts by place first, then by score, then by the base order.
+     Only this screen sorts: the phone keeps its fixed order. */
   var order = [0, 1, 2, 3];
   var firstLayout = true;
 
   function sortedOrder() {
     var idx = [0, 1, 2, 3];
     idx.sort(function (a, b) {
+      var ra = ranks[a] || 99, rb = ranks[b] || 99;
+      if (ra !== rb) { return ra - rb; }
       return (scores[b] - scores[a]) || (a - b);
     });
     return idx;
+  }
+
+  /* confetti, in the winner's own colour, kept inside his row */
+  function burst(rowEl, color) {
+    var cv = rowEl.getElementsByClassName('cf')[0];
+    if (!cv || !cv.getContext) { return; }
+    var rect = rowEl.getBoundingClientRect();
+    var W = Math.max(80, rect.width), H = Math.max(40, rect.height);
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    var ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    var token = ++cfToken;
+    var parts = [], i;
+    for (i = 0; i < 110; i++) {
+      parts.push({
+        x: Math.random() * W,
+        y: -Math.random() * H * 1.2,
+        vx: (Math.random() - 0.5) * 46,
+        vy: 50 + Math.random() * 150,
+        s: 4 + Math.random() * 7,
+        rot: Math.random() * 6.2832,
+        vr: (Math.random() - 0.5) * 9,
+        c: Math.random() < 0.62 ? color : '#ffd76a'
+      });
+    }
+    var t0 = 0, last = 0;
+    function frame(t) {
+      if (token !== cfToken) { ctx.clearRect(0, 0, W, H); return; }
+      if (!t0) { t0 = t; last = t; }
+      var dt = Math.min(50, t - last) / 1000;
+      last = t;
+      ctx.clearRect(0, 0, W, H);
+      for (var k = 0; k < parts.length; k++) {
+        var p = parts[k];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 70 * dt;
+        p.rot += p.vr * dt;
+        if (p.y > H + 24) { p.y = -24; p.x = Math.random() * W; p.vy = 50 + Math.random() * 110; }
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = p.c;
+        ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2);
+        ctx.restore();
+      }
+      if (t - t0 < 7200) { requestAnimationFrame(frame); }
+      else { ctx.clearRect(0, 0, W, H); }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function clearConfetti() {
+    cfToken++;
+    for (var i = 0; i < 4; i++) {
+      var cv = rows[i].cf;
+      if (cv && cv.getContext) { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); }
+    }
+  }
+
+  /* the board sends w/d as arrays or as sparse objects; accept either */
+  function readFlags(v, dflt) {
+    var out = [dflt, dflt, dflt, dflt];
+    if (!v) { return out; }
+    for (var i = 0; i < 4; i++) {
+      var x = v[i];
+      if (x === undefined) { x = v[String(i)]; }
+      if (x === undefined || x === null) { x = dflt; }
+      out[i] = x;
+    }
+    return out;
   }
 
   /* move the row elements, then slide each one from where it was drawn */
@@ -297,13 +464,29 @@
   }
 
   function render() {
+    ranks = computeRanks();
     for (var i = 0; i < 4; i++) {
       var r = rows[i];
       var p = pctOf(scores[i]);
-      var fin = scores[i] <= 0;
+      var rk = ranks[i];
       r.fill.style.width = p + '%';
       r.pct.textContent = String(scores[i]);
-      r.el.className = 'row s' + i + (fin ? ' fin' : '') + (focusIdx === i ? ' focus' : '');
+      r.el.className = 'row s' + i + (focusIdx === i ? ' focus' : '') +
+        (rk ? ' rank r' + rk : '');
+      if (rk) {
+        r.badge.className = 'badge b' + rk;
+        r.badge.innerHTML = (rk === 1 ? CROWN : MEDAL) + '<span>' + LABELS[rk] + '</span>';
+      } else if (r.badge.innerHTML) {
+        r.badge.className = 'badge';
+        r.badge.innerHTML = '';
+      }
+    }
+    var champ = ranks.indexOf(1);
+    if (champ >= 0 && champ !== lastChamp) {
+      lastChamp = champ;
+      burst(rows[champ].el, KID_COLORS[champ]);
+    } else if (champ < 0) {
+      lastChamp = -1;
     }
     applyOrder(sortedOrder());
     firstLayout = false;
@@ -361,7 +544,10 @@
   }
 
   function encodeState(seed) {
-    return JSON.stringify({ v: PROTO, s: scores.slice(0), f: MY_ID, sd: seed ? 1 : 0 });
+    return JSON.stringify({
+      v: PROTO, s: scores.slice(0), f: MY_ID, sd: seed ? 1 : 0,
+      w: won.slice(0), d: done.slice(0)
+    });
   }
 
   function publish(seed) {
@@ -430,7 +616,8 @@
   function applyState(p) {
     if (!p || !p.s || p.s.length !== 4) { return; }
     if (p.v !== PROTO) { return; }
-    if (p.f === MY_ID) { return; }
+    /* a state that happens to carry this screen's own id is still a state:
+       the score and place comparison below already ignores anything unchanged */
     seenData = true;
     /* the board has moved since this screen last wrote, so the memo of that
        write no longer describes it: the next change must go out even if the
@@ -442,11 +629,17 @@
       up[i] = next[i] - scores[i];
       if (next[i] !== scores[i]) { same = false; }
     }
-    if (same) { return; }
-    scores = next;
-    cache();
+    var nextW = readFlags(p.w, null), nextD = readFlags(p.d, 0);
+    var placesMoved = false;
+    for (i = 0; i < 4; i++) {
+      if (String(nextW[i]) !== String(won[i]) || String(nextD[i]) !== String(done[i])) { placesMoved = true; }
+    }
+    if (same && !placesMoved) { return; }
+    if (!same) { scores = next; cache(); }
+    won = nextW;
+    done = nextD;
     render();
-    for (i = 0; i < 4; i++) { if (up[i] > 0) { flashGain(i, up[i]); } }
+    if (!same) { for (i = 0; i < 4; i++) { if (up[i] > 0) { flashGain(i, up[i]); } } }
   }
 
   /* the board is empty: start every son at 100 - never at whatever this
@@ -455,6 +648,10 @@
     if (seeded || seenData || published || pending || writing) { return; }
     seeded = true;
     scores = [0, 0, 0, 0];
+    won = [null, null, null, null];
+    done = [0, 0, 0, 0];
+    lastChamp = -1;
+    clearConfetti();
     cache();
     render();
     publish(true);
@@ -637,6 +834,10 @@
     armed = false;
     if (armTimer) { clearTimeout(armTimer); armTimer = null; }
     scores = [0, 0, 0, 0];
+    won = [null, null, null, null];
+    done = [0, 0, 0, 0];
+    lastChamp = -1;
+    clearConfetti();
     cache();
     publish();
     flashing = true;
